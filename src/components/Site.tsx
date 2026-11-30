@@ -1,76 +1,56 @@
 "use client";
-import { useEffect, useRef, type CSSProperties } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { SITE } from "@/data/site";
 import { PendulumHero } from "@/components/PendulumHero";
 import { AboutSection } from "@/components/AboutSection";
-import type { PendulumHeroHandle } from "@/components/PendulumHero";
-import type { AboutSectionHandle } from "@/components/AboutSection";
+import { createPendulum } from "@/lib/pendulum/engine";
+import type { PendulumInstance, PendulumState } from "@/lib/pendulum/engine";
 
 export function Site() {
-  const heroRef  = useRef<PendulumHeroHandle>(null);
-  const aboutRef = useRef<AboutSectionHandle>(null);
-
-  // State flags kept in refs to avoid re-renders
-  const triggered  = useRef(false);
-  const rafPollId  = useRef(0);
+  const pageRef = useRef<HTMLElement>(null);
+  const engineRef = useRef<PendulumInstance | null>(null);
+  const [aboutRevealed, setAboutRevealed] = useState(false);
 
   useEffect(() => {
-    let prevScrollY = window.scrollY;
-    let aboutResetPending = false;
+    if (!pageRef.current) return;
 
-    // Poll the ball's screen position every rAF while the page is near the top.
-    // When the ball top-edge breaches the viewport top (screenY - radiusPx <= 0),
-    // capture its exact screenX and trigger the fall.
-    const pollBall = () => {
-      if (triggered.current) return;
-
-      const info = heroRef.current?.getBallScreenInfo();
-      if (info) {
-        const ballTopY = info.screenY - info.radiusPx;
-        if (ballTopY <= 0) {
-          triggered.current = true;
-          aboutRef.current?.startFall(info.screenX, info.radiusPx);
-          return; // stop polling
-        }
+    const handleStateChange = (nextState: PendulumState) => {
+      if (nextState === "IMPACT" || nextState === "SETTLED") {
+        setAboutRevealed(true);
+      } else if (nextState === "SWINGING") {
+        setAboutRevealed(false);
       }
-      rafPollId.current = requestAnimationFrame(pollBall);
     };
 
-    const onScroll = () => {
-      const scrollY = window.scrollY;
-      const aboutEl = document.querySelector(".about-section") as HTMLElement | null;
+    const instance = createPendulum(pageRef.current, {
+      ...SITE,
+      onStateChange: handleStateChange,
+    });
+    engineRef.current = instance;
 
-      // If user scrolls back up past the hero boundary, reset for replay
-      if (scrollY < (aboutEl?.offsetTop ?? window.innerHeight) * 0.3) {
-        if (triggered.current) {
-          triggered.current = false;
-          aboutResetPending = true;
-          aboutRef.current?.reset();
-        }
-      }
-
-      // Start polling the ball when user scrolls down at all
-      if (scrollY > prevScrollY && !triggered.current) {
-        cancelAnimationFrame(rafPollId.current);
-        rafPollId.current = requestAnimationFrame(pollBall);
-      }
-      prevScrollY = scrollY;
-    };
-
-    window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
-      window.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(rafPollId.current);
+      instance.destroy();
+      engineRef.current = null;
     };
   }, []);
 
   return (
     <main
+      ref={pageRef}
       className="page"
       style={{ "--bg": SITE.colors?.bg || "#111111" } as CSSProperties}
     >
-      <PendulumHero ref={heroRef} {...SITE} />
-      <AboutSection ref={aboutRef} />
+      {/* Single shared WebGL stage canvas driving the original 3D pendulum ball from Hero -> About */}
+      <canvas
+        className="shared-stage-canvas"
+        data-pendulum-canvas
+        aria-hidden="true"
+      />
+
+      <div className="page-sections" data-page-sections>
+        <PendulumHero {...SITE} />
+        <AboutSection revealed={aboutRevealed} />
+      </div>
     </main>
   );
 }

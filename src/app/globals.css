@@ -21,9 +21,34 @@ a {
   text-decoration: none;
 }
 
+/* Single continuous physical backdrop spanning Hero (#111111) into industrial About floor (#161513) */
 .page {
-  background: var(--bg, #111111);
+  position: relative;
+  background: linear-gradient(
+    to bottom,
+    var(--bg, #111111) 0,
+    var(--bg, #111111) 85svh,
+    #151412 115svh,
+    #151412 100%
+  );
   min-height: 100vh;
+}
+
+/* Single shared viewport Three.js canvas (renders same ball seamlessly across Hero & About) */
+.shared-stage-canvas {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  display: block;
+}
+
+/* Sections wrapper receives lockstep shake transform without disturbing fixed canvas */
+.page-sections {
+  position: relative;
+  pointer-events: none;
 }
 
 /* Pendulum Hero styles */
@@ -32,35 +57,19 @@ a {
   --wipe-bottom: 100%;
   --wipe-x: 100%;
   position: relative;
-  isolation: isolate;
   min-height: 100svh;
   overflow: hidden;
-  background: var(--bg);
+  background: transparent;
   color: var(--paper);
-  transition: background 0.65s ease;
+  pointer-events: none;
 }
 
 .pendulum.wipe-on {
-  background: linear-gradient(90deg, var(--bg) 0 var(--wipe-x), var(--bg2) var(--wipe-x) 100%);
-}
-
-.pendulum-stage {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-}
-
-.pendulum-stage canvas {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  touch-action: pan-y;
-  cursor: grab;
-}
-
-.pendulum-stage canvas:active {
-  cursor: grabbing;
+  background: linear-gradient(
+    90deg,
+    var(--bg) 0 var(--wipe-x),
+    var(--bg2) var(--wipe-x) 100%
+  );
 }
 
 .pendulum-cord {
@@ -188,58 +197,33 @@ a {
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .pendulum,
-  .pendulum.wipe-on {
-    transition: none;
-  }
-}
-
 /* ─── About Section ──────────────────────────────────────────────────────────── */
 
 .about-section {
   position: relative;
-  isolation: isolate;
   min-height: 100svh;
-  background: #0d0d0d;
+  background: transparent;
   overflow: hidden;
-  /* Allow the impact shake transform without clipping */
-  transform-origin: center center;
-}
-
-/* Three.js impact canvas fills the section */
-.about-section canvas[data-impact-canvas] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
   pointer-events: none;
-  display: block;
 }
 
-/* Readable content sits above the canvas */
+/* Content occupies upper-left/mid region cleanly so impact zone at floor remains clear */
 .about-content {
   position: relative;
-  z-index: 2;
+  z-index: 4;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
-  min-height: 100svh;
-  padding: clamp(40px, 8vw, 100px) clamp(24px, 6vw, 80px);
-  /* Content fades in after the impact settles */
+  justify-content: flex-start;
+  padding: clamp(56px, 11vh, 120px) clamp(24px, 6vw, 80px) clamp(220px, 34svh, 340px);
   opacity: 0;
-  animation: about-reveal 0.9s ease 1.6s forwards;
-  pointer-events: none;
-}
-
-.about-content a,
-.about-content button {
+  transform: translateY(14px);
+  transition: opacity 0.85s ease 0.12s, transform 0.85s ease 0.12s;
   pointer-events: auto;
 }
 
-@keyframes about-reveal {
-  from { opacity: 0; transform: translateY(12px); }
-  to   { opacity: 1; transform: translateY(0); }
+.about-content.is-revealed {
+  opacity: 1;
+  transform: translateY(0);
 }
 
 .about-label {
@@ -247,13 +231,13 @@ a {
   font: 600 11px/1 system-ui, sans-serif;
   letter-spacing: 0.22em;
   text-transform: uppercase;
-  color: #5a5a5a;
+  color: #77726b;
 }
 
 .about-heading {
-  margin: 0 0 1.6rem;
+  margin: 0 0 1.4rem;
   font-family: var(--font-anton), system-ui, sans-serif;
-  font-size: clamp(44px, 8vw, 120px);
+  font-size: clamp(42px, 7.2vw, 108px);
   line-height: 0.93;
   letter-spacing: 0.01em;
   text-transform: uppercase;
@@ -263,23 +247,48 @@ a {
 
 .about-body {
   margin: 0;
-  font: 400 clamp(15px, 1.4vw, 18px)/1.65 system-ui, sans-serif;
-  color: #5a5a5a;
-  max-width: 46ch;
+  font: 400 clamp(15px, 1.35vw, 18px)/1.65 system-ui, sans-serif;
+  color: #8b857c;
+  max-width: 44ch;
+}
+
+/* Architectural floor seam reference line at the bottom landing zone */
+.about-floor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(72px, 12svh, 128px);
+  height: 1px;
+  background: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(245, 242, 234, 0.08) 18%,
+    rgba(245, 242, 234, 0.08) 82%,
+    transparent 100%
+  );
+  pointer-events: none;
 }
 
 @media (max-width: 700px) {
   .about-content {
-    padding: 32px 20px 48px;
+    padding: 48px 20px 230px;
   }
   .about-heading {
-    font-size: clamp(38px, 11vw, 72px);
+    font-size: clamp(36px, 11vw, 64px);
+  }
+  .about-floor {
+    bottom: clamp(64px, 11svh, 100px);
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .pendulum,
+  .pendulum.wipe-on,
   .about-content {
-    animation: none;
+    transition: none;
+  }
+  .about-content {
     opacity: 1;
+    transform: none;
   }
 }
