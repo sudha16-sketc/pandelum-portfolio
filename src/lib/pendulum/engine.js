@@ -397,6 +397,26 @@ export function createPendulum(root, options = {}) {
   raf = requestAnimationFrame(tick);
 
   return {
+    /**
+     * Returns the ball's current bounding info in screen (CSS pixel) coordinates.
+     * Used by the Hero→About scroll transition to detect roof collision.
+     * Returns null when disposed.
+     */
+    getBallScreenInfo() {
+      if (disposed) return null;
+      const canvasRect = canvas.getBoundingClientRect();
+      // Project ball world-space centre into NDC then into canvas pixels
+      const ndc = ball.position.clone().project(camera);
+      const cx = (ndc.x * 0.5 + 0.5) * canvasRect.width + canvasRect.left;
+      const cy = (1 - (ndc.y * 0.5 + 0.5)) * canvasRect.height + canvasRect.top;
+      // Project a point one ballRadius above the ball to get pixel radius
+      const top = new THREE.Vector3(ball.position.x, ball.position.y + ballRadius * (opts.tileScale || 1), 0)
+        .project(camera);
+      const ty = (1 - (top.y * 0.5 + 0.5)) * canvasRect.height + canvasRect.top;
+      const radiusPx = Math.abs(cy - ty);
+      return { screenX: cx, screenY: cy, radiusPx };
+    },
+
     // Issue 6: update without recreating Three.js instance
     update(next = {}) {
       Object.assign(opts, next);

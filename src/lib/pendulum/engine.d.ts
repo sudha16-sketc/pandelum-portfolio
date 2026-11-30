@@ -11,5 +11,22 @@ export type PendulumOptions = {
   logo?: string;
   uppercase?: boolean;
 };
-export function createPendulum(root: HTMLElement, options?: PendulumOptions): { update(options?: Partial<PendulumOptions>): void; destroy(): void };
+
+export interface BallScreenInfo {
+  /** CSS pixel X of ball centre */
+  screenX: number;
+  /** CSS pixel Y of ball centre */
+  screenY: number;
+  /** CSS pixel radius of ball */
+  radiusPx: number;
+}
+
+export interface PendulumInstance {
+  /** Returns live ball screen-space info, or null when disposed. */
+  getBallScreenInfo(): BallScreenInfo | null;
+  update(options?: Partial<PendulumOptions>): void;
+  destroy(): void;
+}
+
+export function createPendulum(root: HTMLElement, options?: PendulumOptions): PendulumInstance;
 export const DEFAULTS: PendulumOptions;
