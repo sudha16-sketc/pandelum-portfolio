@@ -17,12 +17,16 @@ export const DEFAULTS = {
   letters: "",
   logo: "",
   uppercase: true,
-  // Tunable free-fall & impact parameters
+  // Tunable free-fall & impact parameters (Hero -> About)
   fallGravity: 44,
   fallInitialVelocity: -4.5,
   fallBounce: 0.16,
   bounceStopVelocity: 1.1,
+  // Tunable floor tilt & rolling parameters (About -> Projects)
+  floorMaxTilt: 0.28,
+  rollGravity: 66,
   onStateChange: undefined,
+  onProjectsReveal: undefined,
 };
 
 const STATE = {
@@ -31,6 +35,9 @@ const STATE = {
   FALLING: "FALLING",
   IMPACT: "IMPACT",
   SETTLED: "SETTLED",
+  TILTING_ROLL: "TILTING_ROLL",
+  DROPPING_TO_PROJECTS: "DROPPING_TO_PROJECTS",
+  PROJECTS_SETTLED: "PROJECTS_SETTLED",
 };
 
 const norm = (qs) =>
@@ -44,6 +51,7 @@ const norm = (qs) =>
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rng = (a, b) => a + Math.random() * (b - a);
+const smoothstep = (t) => t * t * (3 - 2 * t);
 const hex = (value, fallback) => {
   try {
     return new THREE.Color(value || fallback);
@@ -52,8 +60,40 @@ const hex = (value, fallback) => {
   }
 };
 
-/** Generates a radial concrete slab alpha mask once so slab edges blend seamlessly. */
+/** Generates a soft concrete slab alpha mask extending smoothly across the tilting platform. */
 function createFloorMaskTexture() {
+  const w = 256;
+  const h = 128;
+  const c = document.createElement("canvas");
+  c.width = w;
+  c.height = h;
+  const ctx = c.getContext("2d");
+  if (ctx) {
+    const gradY = ctx.createLinearGradient(0, 0, 0, h);
+    gradY.addColorStop(0, "rgba(255,255,255,0)");
+    gradY.addColorStop(0.28, "rgba(255,255,255,0.75)");
+    gradY.addColorStop(0.55, "rgba(255,255,255,0.92)");
+    gradY.addColorStop(0.85, "rgba(255,255,255,0.45)");
+    gradY.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gradY;
+    ctx.fillRect(0, 0, w, h);
+
+    // Gently soften far-right edge while preserving clean left hinge
+    ctx.globalCompositeOperation = "destination-in";
+    const gradX = ctx.createLinearGradient(0, 0, w, 0);
+    gradX.addColorStop(0, "rgba(255,255,255,1)");
+    gradX.addColorStop(0.88, "rgba(255,255,255,0.95)");
+    gradX.addColorStop(1, "rgba(255,255,255,0)");
+    ctx.fillStyle = gradX;
+    ctx.fillRect(0, 0, w, h);
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+/** Generates a soft radial shadow pad texture for Projects landing zone. */
+function createRadialPadTexture() {
   const size = 128;
   const c = document.createElement("canvas");
   c.width = size;
@@ -62,14 +102,14 @@ function createFloorMaskTexture() {
   if (ctx) {
     const grad = ctx.createRadialGradient(
       size * 0.5,
-      size * 0.52,
-      size * 0.08,
+      size * 0.5,
+      size * 0.05,
       size * 0.5,
       size * 0.5,
       size * 0.48
     );
-    grad.addColorStop(0, "rgba(255,255,255,0.9)");
-    grad.addColorStop(0.55, "rgba(255,255,255,0.45)");
+    grad.addColorStop(0, "rgba(255,255,255,0.85)");
+    grad.addColorStop(0.6, "rgba(255,255,255,0.35)");
     grad.addColorStop(1, "rgba(255,255,255,0)");
     ctx.fillStyle = grad;
     ctx.fillRect(0, 0, size, size);
@@ -91,7 +131,10 @@ export function createPendulum(root, options = {}) {
   const canvas = root.querySelector("canvas[data-pendulum-canvas]");
   const heroRoot = root.querySelector("[data-pendulum-hero]") || root;
   const sectionsWrapper = root.querySelector("[data-page-sections]");
+  const aboutSectionNode = root.querySelector("[data-about-section]");
   const aboutFloorNode = root.querySelector("[data-about-floor]");
+  const projectsSectionNode = root.querySelector("[data-projects-section]");
+  const projectsFloorNode = root.querySelector("[data-projects-floor]");
   const cordNode = root.querySelector("[data-pendulum-cord]");
   const questionNode = root.querySelector("[data-pendulum-question]");
   const answerNode = root.querySelector("[data-pendulum-answer]");
@@ -116,7 +159,7 @@ export function createPendulum(root, options = {}) {
   camera.position.set(0, -0.15, 13.8);
   const vFovRad = THREE.MathUtils.degToRad(camera.fov);
 
-  // Studio light rig — Y-tracked to camera so metallic ball reflections stay identical in Hero & About
+  // Studio light rig — Y-tracked to camera so metallic ball reflections stay identical everywhere
   const hemiLight = new THREE.HemisphereLight(0xffffff, 0x332211, 2.4);
   scene.add(hemiLight);
 
@@ -131,11 +174,15 @@ export function createPendulum(root, options = {}) {
   // Scene-level groups for seamless reparenting (ZERO duplication of ball mesh)
   const pendulumGroup = new THREE.Group();
   const freeGroup = new THREE.Group();
+  // floorGroup pivots around its left hinge edge (u = 0) to tilt clockwise down to the right
   const floorGroup = new THREE.Group();
+  const projFloorGroup = new THREE.Group();
   scene.add(pendulumGroup);
   scene.add(freeGroup);
   scene.add(floorGroup);
+  scene.add(projFloorGroup);
   floorGroup.visible = false;
+  projFloorGroup.visible = false;
 
   // Pendulum geometry & constraint
   const anchor = new THREE.Vector3(0, 3.8, 0);
@@ -143,7 +190,7 @@ export function createPendulum(root, options = {}) {
   const movementPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const planeIntersect = new THREE.Vector3();
 
-  // Single persistent 3D metallic ball (reused across Hero -> Fall -> Impact -> Settled)
+  // Single persistent 3D metallic ball (reused across Hero -> About -> Projects)
   const ballRadius = 0.88;
   const ballGeometry = new THREE.SphereGeometry(ballRadius, 64, 64);
   const ballMaterial = new THREE.MeshPhysicalMaterial({
@@ -157,7 +204,7 @@ export function createPendulum(root, options = {}) {
   ball.scale.setScalar(opts.tileScale || 1);
   pendulumGroup.add(ball);
 
-  // Metallic collar cap (stays fixed to top of the ball)
+  // Metallic collar cap (moves physically with the ball through impact & rolling)
   const capGeometry = new THREE.CylinderGeometry(0.12, 0.18, 0.22, 32);
   const capMaterial = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -201,26 +248,56 @@ export function createPendulum(root, options = {}) {
   heroShadow.position.set(0, -3.4, -0.2);
   pendulumGroup.add(heroShadow);
 
-  // ── About Floor, 3D Contact Shadow, Procedural Cracks, Dust & Debris ───────
-  // Subtle concrete ground slab in XZ plane (receives lighting, matches dark industrial room)
+  // ── About Mechanical Concrete Platform (hinged at u = 0) ───────────────────
   const floorMaskTex = createFloorMaskTexture();
-  const floorSlabGeo = new THREE.PlaneGeometry(34, 14);
+  const floorSlabGeo = new THREE.PlaneGeometry(1, 14);
   floorSlabGeo.rotateX(-Math.PI / 2);
+  floorSlabGeo.translate(0.5, 0, 0); // Left hinge edge locked at u = 0
   const floorSlabMat = new THREE.MeshStandardMaterial({
     color: 0x1a1917,
     roughness: 0.96,
     metalness: 0.04,
     alphaMap: floorMaskTex,
     transparent: true,
-    opacity: 0.92,
+    opacity: 0.94,
     depthWrite: false,
   });
   const floorSlab = new THREE.Mesh(floorSlabGeo, floorSlabMat);
-  floorSlab.position.set(0, 0, 0);
   floorSlab.renderOrder = 1;
   floorGroup.add(floorSlab);
 
-  // 3D contact shadow resting in XZ plane under the falling/settled ball
+  // Heavy mechanical concrete/steel platform beam below top surface (rotates cleanly with floor)
+  const floorBeamGeo = new THREE.BoxGeometry(1, 0.18, 0.56);
+  floorBeamGeo.translate(0.5, -0.09, 0); // Top edge sits flush at v = 0
+  const floorBeamMat = new THREE.MeshStandardMaterial({
+    color: 0x1e1c19,
+    roughness: 0.85,
+    metalness: 0.22,
+  });
+  const floorBeam = new THREE.Mesh(floorBeamGeo, floorBeamMat);
+  floorBeam.renderOrder = 1;
+  floorGroup.add(floorBeam);
+
+  // Crisp architectural platform seam hairline along v = 0 (moves with floor during tilt)
+  const floorHairlineGeo = new THREE.BufferGeometry();
+  floorHairlineGeo.setAttribute(
+    "position",
+    new THREE.BufferAttribute(
+      new Float32Array([0, 0.002, 0.285, 1, 0.002, 0.285]),
+      3
+    )
+  );
+  const floorHairlineMat = new THREE.LineBasicMaterial({
+    color: 0xf5f2ea,
+    transparent: true,
+    opacity: 0.14,
+    depthWrite: false,
+  });
+  const floorHairline = new THREE.Line(floorHairlineGeo, floorHairlineMat);
+  floorHairline.renderOrder = 2;
+  floorGroup.add(floorHairline);
+
+  // 3D contact shadow resting on top of the floor under the falling/rolling ball
   const impactShadowGeo = new THREE.CircleGeometry(1.3, 40);
   impactShadowGeo.rotateX(-Math.PI / 2);
   const impactShadowMat = new THREE.MeshBasicMaterial({
@@ -234,7 +311,7 @@ export function createPendulum(root, options = {}) {
   impactShadow.renderOrder = 2;
   floorGroup.add(impactShadow);
 
-  // Procedural concrete cracks in XZ floor plane (2 layered LineSegments: deep fissure + rim edge)
+  // Procedural concrete cracks in XZ floor plane (locked in floorGroup local coords -> tilt with floor)
   const MAX_CRACK_VERTS = 1600;
   const crackDarkPos = new Float32Array(MAX_CRACK_VERTS * 3);
   const crackDarkGeo = new THREE.BufferGeometry();
@@ -354,6 +431,36 @@ export function createPendulum(root, options = {}) {
   const debLife = new Float32Array(DEBRIS_COUNT);
   const debDummy = new THREE.Object3D();
 
+  // ── Projects Floor Group (grounded contact shadow at bottom-right rest) ─────
+  const radialPadTex = createRadialPadTexture();
+  const projPadGeo = new THREE.PlaneGeometry(4.2, 3.2);
+  projPadGeo.rotateX(-Math.PI / 2);
+  const projPadMat = new THREE.MeshStandardMaterial({
+    color: 0x1a1917,
+    roughness: 0.96,
+    metalness: 0.04,
+    alphaMap: radialPadTex,
+    transparent: true,
+    opacity: 0.85,
+    depthWrite: false,
+  });
+  const projPad = new THREE.Mesh(projPadGeo, projPadMat);
+  projPad.renderOrder = 1;
+  projFloorGroup.add(projPad);
+
+  const projShadowGeo = new THREE.CircleGeometry(1.25, 36);
+  projShadowGeo.rotateX(-Math.PI / 2);
+  const projShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.44,
+    depthWrite: false,
+  });
+  const projShadow = new THREE.Mesh(projShadowGeo, projShadowMat);
+  projShadow.position.set(0, 0.005, 0);
+  projShadow.renderOrder = 2;
+  projFloorGroup.add(projShadow);
+
   // ── Runtime State ──────────────────────────────────────────────────────────
   let state = STATE.SWINGING;
   let width = 1;
@@ -378,11 +485,14 @@ export function createPendulum(root, options = {}) {
   let ropeDetachedLen = length;
   let ropeDetachedVel = 0;
 
-  // Freefall & impact state
+  // Freefall & About impact state
   let fallX = 0;
   let fallY = 0;
   let fallVY = 0;
   let capturedFracX = 0.5;
+  let floorPivotX = -6.5;
+  let floorBeamLen = 13.0;
+  let impactLocalU = 6.5;
   let floorContactWorldY = -10;
   let floorRestCenterY = -9.12;
   let impactTriggered = false;
@@ -394,12 +504,31 @@ export function createPendulum(root, options = {}) {
   let crackTotalVerts = 0;
   let crackRevealTimer = 0;
   const CRACK_REVEAL_DURATION = 0.14;
-  let reducedMotion =
+
+  // About -> Projects floor tilt, rolling, & drop state
+  let tiltAngle = 0;
+  let rampS = 0;
+  let rampSVel = 0;
+  let rollAngleZ = 0;
+  let projectsRevealSent = false;
+
+  // Drop off tilted ramp into Projects resting floor
+  let dropX = 0;
+  let dropY = 0;
+  let dropVX = 0;
+  let dropVY = 0;
+  let dropSpinVel = 0;
+  let projRestX = 4.5;
+  let projFloorContactY = -18;
+  let projRestCenterY = -17.12;
+  let projBounced = false;
+
+  const reducedMotion =
     typeof window !== "undefined"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
       : false;
 
-  // Scratch vectors to avoid per-frame allocations
+  // Scratch vectors
   const tmpVec = new THREE.Vector3();
   const tmpVecTop = new THREE.Vector3();
   const tmpVecAnchor = new THREE.Vector3();
@@ -411,36 +540,110 @@ export function createPendulum(root, options = {}) {
     opts.onStateChange?.(next);
   };
 
+  const setProjectsReveal = (val) => {
+    if (projectsRevealSent === val) return;
+    projectsRevealSent = val;
+    opts.onProjectsReveal?.(val);
+  };
+
   // ── World / Screen Coordinate Helpers ──────────────────────────────────────
   const getWorldMetrics = () => {
     const camZ = width < 700 ? 15.8 : 13.8;
     const baseCamY = width < 700 ? -0.3 : -0.15;
     const visibleH = 2 * Math.tan(vFovRad * 0.5) * camZ;
+    const halfWorldW = visibleH * 0.5 * (width / Math.max(1, height));
     const worldPerPx = visibleH / Math.max(1, height);
     const scrollY = window.scrollY || window.pageYOffset || 0;
     const camY = baseCamY - scrollY * worldPerPx;
     const roofWorldY = camY + visibleH * 0.5;
-    return { camZ, baseCamY, visibleH, worldPerPx, scrollY, camY, roofWorldY };
-  };
-
-  const computeFloorWorldY = (m) => {
-    if (aboutFloorNode) {
-      const rect = aboutFloorNode.getBoundingClientRect();
-      const docY = rect.top + m.scrollY;
-      return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
-    }
-    const heroH = heroRoot.getBoundingClientRect().height || height;
-    const aboutH = height;
-    const docY = heroH + aboutH * 0.88;
-    return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
+    return {
+      camZ,
+      baseCamY,
+      visibleH,
+      halfWorldW,
+      worldPerPx,
+      scrollY,
+      camY,
+      roofWorldY,
+    };
   };
 
   const getBallWorldRadius = () => ballRadius * (opts.tileScale || 1);
 
+  const updateFloorGeometryBounds = (m) => {
+    const r = getBallWorldRadius();
+    floorPivotX = -m.halfWorldW - 0.15;
+    // Extend ramp close to the right viewport edge so ball rolls clearly to the right side before dropping off
+    floorBeamLen = m.halfWorldW * 2 + 0.05;
+    floorSlab.scale.set(floorBeamLen, 1, 1);
+    floorBeam.scale.set(floorBeamLen, 1, 1);
+    floorHairline.scale.set(floorBeamLen, 1, 1);
+    // Resting target in Projects bottom-right margin inside screen without touching video/buttons
+    projRestX = m.halfWorldW - r * (width < 700 ? 1.08 : 1.18);
+  };
+
+  const getDocY = (el) => {
+    let top = 0;
+    let cur = el;
+    while (cur && cur !== root) {
+      top += cur.offsetTop || 0;
+      cur = cur.offsetParent;
+    }
+    return top;
+  };
+
+  const computeFloorWorldY = (m) => {
+    if (aboutFloorNode) {
+      const docY = getDocY(aboutFloorNode);
+      return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
+    }
+    const heroH = heroRoot.offsetHeight || height;
+    const docY = heroH + height * 0.88;
+    return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
+  };
+
+  const computeProjectsFloorWorldY = (m) => {
+    if (projectsFloorNode) {
+      const docY = getDocY(projectsFloorNode);
+      return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
+    }
+    const heroH = heroRoot.offsetHeight || height;
+    const aboutH = aboutSectionNode?.offsetHeight || height;
+    const docY = heroH + aboutH + height * 0.94;
+    return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
+  };
+
+  const getAboutDocTop = () => {
+    if (aboutSectionNode) return getDocY(aboutSectionNode);
+    return heroRoot.offsetHeight || height;
+  };
+
+  const getProjectsDocTop = () => {
+    if (projectsSectionNode) return getDocY(projectsSectionNode);
+    return getAboutDocTop() + height;
+  };
+
+  /** Scroll progress [0 -> 1] driving About floor tilt toward Projects. */
+  const getAboutToProjectsProgress = (m) => {
+    const aboutDocTop = getAboutDocTop();
+    const projDocTop = getProjectsDocTop();
+    const span = Math.max(220, projDocTop - aboutDocTop);
+    const startScroll = aboutDocTop + span * 0.08;
+    const endScroll = aboutDocTop + span * 0.85;
+    return clamp(
+      (m.scrollY - startScroll) / Math.max(1, endScroll - startScroll),
+      0,
+      1
+    );
+  };
+
   const syncCameraToScroll = (m, shakeDx = 0, shakeDy = 0) => {
-    camera.position.set(-shakeDx * m.worldPerPx, m.camY + shakeDy * m.worldPerPx, m.camZ);
+    camera.position.set(
+      -shakeDx * m.worldPerPx,
+      m.camY + shakeDy * m.worldPerPx,
+      m.camZ
+    );
     camera.updateMatrixWorld();
-    // Keep lighting fixed relative to active view so reflections match Hero & About identically
     keyLight.position.set(-3, m.camY + 6.15, 7);
     rimLight.position.set(4, m.camY + 1.15, 4);
   };
@@ -451,10 +654,20 @@ export function createPendulum(root, options = {}) {
     const centerX = (tmpVec.x * 0.5 + 0.5) * width;
     const centerY = (1 - (tmpVec.y * 0.5 + 0.5)) * height;
 
-    tmpVecTop.set(ball.position.x, ball.position.y + r, ball.position.z).project(camera);
+    tmpVecTop
+      .set(ball.position.x, ball.position.y + r, ball.position.z)
+      .project(camera);
     const topY = (1 - (tmpVecTop.y * 0.5 + 0.5)) * height;
     const radiusPx = Math.abs(centerY - topY);
     return { centerX, centerY, topY, radiusPx };
+  };
+
+  const placeBallAndCapAt = (wx, wy, rotZ) => {
+    const r = getBallWorldRadius();
+    ball.position.set(wx, wy, 0);
+    ball.rotation.set(0, 0, rotZ);
+    cap.position.set(wx - Math.sin(rotZ) * r, wy + Math.cos(rotZ) * r, 0);
+    cap.rotation.set(0, 0, rotZ);
   };
 
   // ── Questions & Wipe ───────────────────────────────────────────────────────
@@ -533,16 +746,15 @@ export function createPendulum(root, options = {}) {
     }
   };
 
-  // ── Procedural Concrete Cracks (3D XZ Floor Plane) ─────────────────────────
-  const seedCracks = (impactX) => {
-    // Store radial segments ordered by ring distance so they spread outward sequentially
+  // ── Procedural Concrete Cracks (Stored in floorGroup local coords u = x - pivotX) ─
+  const seedCracks = (localOriginU) => {
     const segments = [];
     const numPrimary = 9 + Math.floor(Math.random() * 4);
 
-    const growBranch = (x0, z0, dir, segLen, depth, ringDist) => {
+    const growBranch = (u0, z0, dir, segLen, depth, ringDist) => {
       if (depth <= 0 || segLen < 0.06) return;
       const steps = depth === 3 ? 4 : 3;
-      let cx = x0;
+      let cu = u0;
       let cz = z0;
       let curDir = dir;
       let dist = ringDist;
@@ -550,18 +762,17 @@ export function createPendulum(root, options = {}) {
       for (let s = 0; s < steps; s++) {
         curDir += rng(-0.34, 0.34);
         const stepL = (segLen / steps) * rng(0.7, 1.25);
-        // Slightly widen X spread vs Z so cracks read clearly in ~14 deg camera angle
-        const nx = cx + Math.cos(curDir) * stepL;
+        const nu = cu + Math.cos(curDir) * stepL;
         const nz = cz + Math.sin(curDir) * stepL;
-        segments.push({ x0: cx, z0: cz, x1: nx, z1: nz, dist });
-        cx = nx;
+        segments.push({ u0: cu, z0: cz, u1: nu, z1: nz, dist });
+        cu = nu;
         cz = nz;
         dist += stepL;
 
         if (depth > 1 && s >= 1 && Math.random() < 0.58) {
           const sign = Math.random() < 0.5 ? 1 : -1;
           growBranch(
-            cx,
+            cu,
             cz,
             curDir + sign * rng(0.35, 0.95),
             segLen * rng(0.45, 0.72),
@@ -586,26 +797,23 @@ export function createPendulum(root, options = {}) {
       );
     }
 
-    // Sort by radial distance from impact center so progressive drawRange expands outward
     segments.sort((a, b) => a.dist - b.dist);
 
     const maxSegs = Math.min(segments.length, Math.floor(MAX_CRACK_VERTS / 2));
     for (let i = 0; i < maxSegs; i++) {
       const seg = segments[i];
       const base = i * 6;
-      // Dark fissure center
-      crackDarkPos[base] = impactX + seg.x0;
+      crackDarkPos[base] = localOriginU + seg.u0;
       crackDarkPos[base + 1] = 0.008;
       crackDarkPos[base + 2] = seg.z0;
-      crackDarkPos[base + 3] = impactX + seg.x1;
+      crackDarkPos[base + 3] = localOriginU + seg.u1;
       crackDarkPos[base + 4] = 0.008;
       crackDarkPos[base + 5] = seg.z1;
 
-      // Subtle chipped light edge offset slightly perpendicular / in Y+Z
-      crackEdgePos[base] = impactX + seg.x0 + 0.014;
+      crackEdgePos[base] = localOriginU + seg.u0 + 0.014;
       crackEdgePos[base + 1] = 0.009;
       crackEdgePos[base + 2] = seg.z0 + 0.018;
-      crackEdgePos[base + 3] = impactX + seg.x1 + 0.014;
+      crackEdgePos[base + 3] = localOriginU + seg.u1 + 0.014;
       crackEdgePos[base + 4] = 0.009;
       crackEdgePos[base + 5] = seg.z1 + 0.018;
     }
@@ -618,14 +826,14 @@ export function createPendulum(root, options = {}) {
     crackRevealTimer = CRACK_REVEAL_DURATION;
   };
 
-  // ── Dust & Concrete Debris Burst ───────────────────────────────────────────
-  const seedImpactParticles = (impactX) => {
+  // ── Dust & Concrete Debris Burst (in floorGroup local coords) ───────────────
+  const seedImpactParticles = (localOriginU) => {
     for (let i = 0; i < DUST_COUNT; i++) {
       const theta = rng(0, Math.PI * 2);
       const rStart = rng(0.08, 0.55);
       const idx3 = i * 3;
 
-      dustPos[idx3] = impactX + Math.cos(theta) * rStart;
+      dustPos[idx3] = localOriginU + Math.cos(theta) * rStart;
       dustPos[idx3 + 1] = rng(0.02, 0.14);
       dustPos[idx3 + 2] = Math.sin(theta) * rStart;
 
@@ -653,7 +861,7 @@ export function createPendulum(root, options = {}) {
       const rStart = rng(0.12, 0.45);
       const idx3 = i * 3;
 
-      debPos[idx3] = impactX + Math.cos(theta) * rStart;
+      debPos[idx3] = localOriginU + Math.cos(theta) * rStart;
       debPos[idx3 + 1] = rng(0.04, 0.15);
       debPos[idx3 + 2] = Math.sin(theta) * rStart;
 
@@ -697,19 +905,17 @@ export function createPendulum(root, options = {}) {
     if (state !== STATE.SWINGING) return;
     setState(STATE.ROOF_COLLISION);
 
-    // Ensure world matrices of swinging ball & cap are up-to-date
     ball.updateMatrixWorld(true);
     cap.updateMatrixWorld(true);
 
     const bounds = getBallScreenBounds();
     capturedFracX = clamp(bounds.centerX / Math.max(1, width), 0.04, 0.96);
 
-    // Reparent exact same 3D meshes into freeGroup, preserving exact world transform
     freeGroup.attach(ball);
     freeGroup.attach(cap);
-    ball.rotation.set(0, 0, ball.rotation.z * 0.4); // steady orientation on freefall
+    rollAngleZ = ball.rotation.z * 0.35;
+    ball.rotation.set(0, 0, rollAngleZ);
 
-    // Disconnect pointer interaction & Hero shadow
     dragging = false;
     pointerId = null;
     dragHistory = [];
@@ -717,46 +923,91 @@ export function createPendulum(root, options = {}) {
     if (hitNode) hitNode.style.cursor = "default";
     heroShadow.visible = false;
 
-    // Detach rope cleanly in Hero space so broken cord stays behind at anchor
     const scale = opts.tileScale || 1;
     ropeDetachedLen = length - ballRadius * scale;
     ropeDetachedVel = velocity * 0.5;
 
-    // Lock horizontal coordinate X and start decisive downward fall
     const r = getBallWorldRadius();
+    updateFloorGeometryBounds(m);
     fallX = ball.position.x;
-    // If rapid scroll pushed ball way past roof off-screen, start cleanly at viewport roof
     fallY = Math.min(ball.position.y, m.roofWorldY + r * 0.5);
     fallVY = opts.fallInitialVelocity;
+    impactLocalU = fallX - floorPivotX;
 
-    // Position 3D About floor dynamically
     floorContactWorldY = computeFloorWorldY(m);
     floorRestCenterY = floorContactWorldY + r;
-    floorGroup.position.y = floorContactWorldY;
-    floorSlab.position.x = fallX;
-    impactShadow.position.set(fallX, 0.004, 0);
+    tiltAngle = 0;
+    setFloorVisualOpacity(1);
+    floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
+    floorGroup.rotation.set(0, 0, 0);
+    impactShadow.position.set(impactLocalU, 0.004, 0);
     impactShadowMat.opacity = 0;
     floorGroup.visible = true;
+    projFloorGroup.visible = false;
 
     impactTriggered = false;
     bouncedOnce = false;
     squashTimer = 0;
     shakeTimer = 0;
+    setProjectsReveal(false);
 
     setState(STATE.FALLING);
   };
 
+  const setFloorVisualOpacity = (opacityFactor) => {
+    const f = clamp(opacityFactor, 0, 1);
+    floorSlabMat.opacity = 0.94 * f;
+    floorBeamMat.transparent = f < 0.999;
+    floorBeamMat.opacity = f;
+    floorHairlineMat.opacity = 0.14 * f;
+    crackDarkMat.opacity = 0.95 * f;
+    crackEdgeMat.opacity = 0.52 * f;
+  };
+
+  const resetToAboutSettled = (m) => {
+    ensureLoopRunning();
+    const r = getBallWorldRadius();
+    updateFloorGeometryBounds(m);
+    floorContactWorldY = computeFloorWorldY(m);
+    floorRestCenterY = floorContactWorldY + r;
+    tiltAngle = 0;
+    rampS = impactLocalU;
+    rampSVel = 0;
+    rollAngleZ = 0;
+
+    setFloorVisualOpacity(1);
+    floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
+    floorGroup.rotation.set(0, 0, 0);
+    floorGroup.visible = true;
+    projFloorGroup.visible = false;
+
+    fallX = floorPivotX + impactLocalU;
+    fallY = floorRestCenterY;
+    impactShadow.position.set(impactLocalU, 0.004, 0);
+    impactShadowMat.opacity = 0.42;
+    ball.scale.setScalar(opts.tileScale || 1);
+    placeBallAndCapAt(fallX, fallY, 0);
+
+    setProjectsReveal(false);
+    setState(STATE.SETTLED);
+    renderer.render(scene, camera);
+    stopLoop();
+  };
+
   const resetToHero = () => {
     setState(STATE.SWINGING);
+    setProjectsReveal(false);
     ensureLoopRunning();
 
-    // Reparent original ball & cap cleanly back onto Hero pendulum
     ball.scale.setScalar(opts.tileScale || 1);
     pendulumGroup.attach(ball);
     pendulumGroup.attach(cap);
 
     heroShadow.visible = true;
+    setFloorVisualOpacity(1);
     floorGroup.visible = false;
+    floorGroup.rotation.set(0, 0, 0);
+    projFloorGroup.visible = false;
     dustPoints.visible = false;
     debrisMesh.visible = false;
     crackDarkGeo.setDrawRange(0, 0);
@@ -766,8 +1017,11 @@ export function createPendulum(root, options = {}) {
     if (sectionsWrapper) sectionsWrapper.style.transform = "";
     impactTriggered = false;
     bouncedOnce = false;
+    projBounced = false;
     shakeTimer = 0;
     squashTimer = 0;
+    tiltAngle = 0;
+    rampSVel = 0;
     velocity = -1.6;
     angle = -0.35;
   };
@@ -869,41 +1123,54 @@ export function createPendulum(root, options = {}) {
     camera.updateProjectionMatrix();
 
     const m = getWorldMetrics();
-    floorContactWorldY = computeFloorWorldY(m);
     const r = getBallWorldRadius();
+    const oldPivotX = floorPivotX;
+    const oldFallX = fallX;
+
+    updateFloorGeometryBounds(m);
+    floorContactWorldY = computeFloorWorldY(m);
     floorRestCenterY = floorContactWorldY + r;
+    projFloorContactY = computeProjectsFloorWorldY(m);
+    projRestCenterY = projFloorContactY + r;
 
     if (state !== STATE.SWINGING) {
       syncCameraToScroll(m);
-      // Maintain captured horizontal screen percentage seamlessly across viewport resizes
-      const ndcX = capturedFracX * 2 - 1;
-      const halfWorldW = m.visibleH * 0.5 * camera.aspect;
-      const newFallX = clamp(
-        ndcX * halfWorldW,
-        -halfWorldW + r * 1.05,
-        halfWorldW - r * 1.05
-      );
-      const deltaX = newFallX - fallX;
-      fallX = newFallX;
 
-      if (Math.abs(deltaX) > 1e-4) {
-        ball.position.x = fallX;
-        cap.position.x = fallX;
-        floorSlab.position.x = fallX;
-        impactShadow.position.x = fallX;
+      // Re-anchor captured horizontal fraction cleanly without drifting off narrower screens
+      const ndcX = capturedFracX * 2 - 1;
+      const newFallX = clamp(
+        ndcX * m.halfWorldW,
+        -m.halfWorldW + r * 1.05,
+        m.halfWorldW - r * 1.05
+      );
+      const newImpactU = newFallX - floorPivotX;
+      const deltaU = newImpactU - (oldFallX - oldPivotX);
+      fallX = newFallX;
+      impactLocalU = newImpactU;
+
+      if (Math.abs(deltaU) > 1e-4) {
         for (let i = 0; i < crackTotalVerts; i++) {
-          crackDarkPos[i * 3] += deltaX;
-          crackEdgePos[i * 3] += deltaX;
+          crackDarkPos[i * 3] += deltaU;
+          crackEdgePos[i * 3] += deltaU;
         }
         crackDarkGeo.attributes.position.needsUpdate = true;
         crackEdgeGeo.attributes.position.needsUpdate = true;
       }
 
-      floorGroup.position.y = floorContactWorldY;
+      floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
+
       if (state === STATE.SETTLED) {
         fallY = floorRestCenterY;
-        ball.position.y = fallY;
-        cap.position.y = fallY + r;
+        impactShadow.position.set(impactLocalU, 0.004, 0);
+        placeBallAndCapAt(fallX, fallY, rollAngleZ);
+        renderer.render(scene, camera);
+      } else if (state === STATE.TILTING_ROLL) {
+        rampS = clamp(rampS + deltaU, 0, floorBeamLen - r * 0.4);
+      } else if (state === STATE.PROJECTS_SETTLED) {
+        dropX = projRestX;
+        dropY = projRestCenterY;
+        projFloorGroup.position.set(projRestX, projFloorContactY, 0);
+        placeBallAndCapAt(dropX, dropY, rollAngleZ);
         renderer.render(scene, camera);
       }
     }
@@ -911,16 +1178,61 @@ export function createPendulum(root, options = {}) {
 
   const onScroll = () => {
     const m = getWorldMetrics();
-    const heroH = heroRoot.getBoundingClientRect().height || height;
+    const heroH = heroRoot.offsetHeight || height;
+    const aboutDocTop = getAboutDocTop();
 
-    // Replay cleanly when user scrolls back to top of Hero
+    // 1. User returned all the way back to Hero top -> replay full pendulum sequence
     if (state !== STATE.SWINGING && m.scrollY < heroH * 0.2) {
       resetToHero();
       return;
     }
 
-    if (state === STATE.SETTLED) {
+    // 2. If user is past About floor and ball is settled flat, start floor tilt + rolling
+    const progress = getAboutToProjectsProgress(m);
+    if (state === STATE.SETTLED && progress > 0.015) {
+      rampS = impactLocalU;
+      rampSVel = 0;
+      rollAngleZ = ball.rotation.z;
+      setFloorVisualOpacity(1);
+      setState(STATE.TILTING_ROLL);
+      ensureLoopRunning();
+    }
+
+    // 3. If user scrolled back up from Projects to flat About view, restore flat About landing
+    if (
+      (state === STATE.DROPPING_TO_PROJECTS || state === STATE.PROJECTS_SETTLED) &&
+      m.scrollY <= aboutDocTop + 40
+    ) {
+      resetToAboutSettled(m);
+      return;
+    }
+
+    // 4. Fallback: if user scrubbed scrollbar directly into Projects, reveal panel cleanly
+    if (
+      (state === STATE.TILTING_ROLL ||
+        state === STATE.DROPPING_TO_PROJECTS ||
+        state === STATE.PROJECTS_SETTLED) &&
+      progress >= 0.85
+    ) {
+      setProjectsReveal(true);
+    }
+
+    // 5. While static (SETTLED or PROJECTS_SETTLED), render cleanly on demand with scroll
+    if (state === STATE.SETTLED || state === STATE.PROJECTS_SETTLED) {
       syncCameraToScroll(m);
+      if (state === STATE.SETTLED) {
+        setFloorVisualOpacity(1);
+        floorContactWorldY = computeFloorWorldY(m);
+        floorGroup.position.y = floorContactWorldY;
+        fallY = floorContactWorldY + getBallWorldRadius();
+        placeBallAndCapAt(fallX, fallY, rollAngleZ);
+      } else {
+        setFloorVisualOpacity(1 - clamp((progress - 0.86) / 0.14, 0, 1));
+        projFloorContactY = computeProjectsFloorWorldY(m);
+        projFloorGroup.position.y = projFloorContactY;
+        dropY = projFloorContactY + getBallWorldRadius();
+        placeBallAndCapAt(projRestX, dropY, rollAngleZ);
+      }
       renderer.render(scene, camera);
     }
   };
@@ -963,7 +1275,6 @@ export function createPendulum(root, options = {}) {
 
       heroShadow.position.set(x, -3.4, -0.2);
 
-      // Update Hero rope
       ropePositions[0] = anchor.x;
       ropePositions[1] = anchor.y;
       ropePositions[2] = anchor.z;
@@ -975,7 +1286,6 @@ export function createPendulum(root, options = {}) {
 
       updateHeadlineWipe(capX, capY, true);
 
-      // Roof Collision Detection: scroll must have begun AND sphere crown touches viewport top
       ball.updateMatrixWorld(true);
       const bounds = getBallScreenBounds();
       if (m.scrollY > 12 && bounds.topY <= 0) {
@@ -984,11 +1294,20 @@ export function createPendulum(root, options = {}) {
       }
     }
 
-    if (state === STATE.FALLING || state === STATE.IMPACT) {
-      // Keep broken cord dangling/recoiling independently from original Hero anchor
-      ropeDetachedVel += ((-gravity / 4.2) * Math.sin(angle) - ropeDetachedVel * 0.15) * dt;
+    // Broken Hero cord recoils independently until settled into Projects
+    if (
+      state === STATE.FALLING ||
+      state === STATE.IMPACT ||
+      state === STATE.TILTING_ROLL
+    ) {
+      ropeDetachedVel +=
+        ((-gravity / 4.2) * Math.sin(angle) - ropeDetachedVel * 0.15) * dt;
       angle += ropeDetachedVel * dt;
-      ropeDetachedLen = THREE.MathUtils.lerp(ropeDetachedLen, 3.9, clamp(dt * 8, 0, 1));
+      ropeDetachedLen = THREE.MathUtils.lerp(
+        ropeDetachedLen,
+        3.9,
+        clamp(dt * 8, 0, 1)
+      );
       ropePositions[0] = anchor.x;
       ropePositions[1] = anchor.y;
       ropePositions[2] = anchor.z;
@@ -997,16 +1316,15 @@ export function createPendulum(root, options = {}) {
       ropePositions[5] = 0;
       ropeGeometry.attributes.position.needsUpdate = true;
 
-      // Refresh floor dynamically in case layout/scroll changed slightly
+      updateFloorGeometryBounds(m);
       floorContactWorldY = computeFloorWorldY(m);
       floorRestCenterY = floorContactWorldY + r;
-      floorGroup.position.y = floorContactWorldY;
+      floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
     }
 
     if (state === STATE.FALLING) {
       syncCameraToScroll(m);
 
-      // Pure vertical fall along captured X — zero horizontal drift
       fallVY -= opts.fallGravity * dt;
       fallY += fallVY * dt;
 
@@ -1014,6 +1332,7 @@ export function createPendulum(root, options = {}) {
       const shadowProx = clamp(1 - distToFloor / 6.5, 0, 1);
       impactShadowMat.opacity = 0.06 + shadowProx * 0.34;
       const shScale = 0.72 + shadowProx * 0.36;
+      impactShadow.position.set(impactLocalU, 0.004, 0);
       impactShadow.scale.set(shScale * 1.15, shScale * 1.15, 1);
 
       if (fallY <= floorRestCenterY) {
@@ -1024,12 +1343,11 @@ export function createPendulum(root, options = {}) {
           impactTriggered = true;
           shakeTimer = reducedMotion ? 0 : SHAKE_DURATION;
           squashTimer = 0.085;
-          seedCracks(fallX);
-          seedImpactParticles(fallX);
+          seedCracks(impactLocalU);
+          seedImpactParticles(impactLocalU);
           setState(STATE.IMPACT);
         }
 
-        // Restrained micro-bounce or rest
         const rebound = impactSpeed * opts.fallBounce;
         if (!bouncedOnce && rebound > opts.bounceStopVelocity) {
           fallVY = rebound;
@@ -1039,13 +1357,10 @@ export function createPendulum(root, options = {}) {
         }
       }
 
-      ball.position.set(fallX, fallY, 0);
-      cap.position.set(fallX, fallY + r, 0);
-      cap.rotation.set(0, 0, 0);
+      placeBallAndCapAt(fallX, fallY, rollAngleZ);
     }
 
     if (state === STATE.IMPACT) {
-      // Finish single restrained micro-bounce
       if (fallY > floorRestCenterY || fallVY > 0) {
         fallVY -= opts.fallGravity * dt;
         fallY += fallVY * dt;
@@ -1055,7 +1370,6 @@ export function createPendulum(root, options = {}) {
         }
       }
 
-      // Brief heavy metal squash-compression impulse at contact, returning cleanly to scale
       let scaleY = scale;
       let scaleXZ = scale;
       if (squashTimer > 0) {
@@ -1065,11 +1379,17 @@ export function createPendulum(root, options = {}) {
         scaleXZ = scale * (1 + 0.028 * sq);
       }
       ball.scale.set(scaleXZ, scaleY, scaleXZ);
-      ball.position.set(fallX, fallY - (scale - scaleY) * ballRadius, 0);
-      cap.position.set(fallX, ball.position.y + r * (scaleY / scale), 0);
+      const squashY = fallY - (scale - scaleY) * ballRadius;
+      ball.position.set(fallX, squashY, 0);
+      ball.rotation.set(0, 0, rollAngleZ);
+      cap.position.set(
+        fallX - Math.sin(rollAngleZ) * r,
+        squashY + Math.cos(rollAngleZ) * r * (scaleY / scale),
+        0
+      );
+      cap.rotation.set(0, 0, rollAngleZ);
       impactShadowMat.opacity = 0.42;
 
-      // Damped camera + DOM viewport shake in exact lockstep
       let dx = 0;
       let dy = 0;
       if (shakeTimer > 0) {
@@ -1086,7 +1406,6 @@ export function createPendulum(root, options = {}) {
       }
       syncCameraToScroll(m, dx, dy);
 
-      // Propagate procedural cracks radially outward from impact point
       if (crackRevealTimer > 0) {
         crackRevealTimer = Math.max(0, crackRevealTimer - dt);
         const p = 1 - crackRevealTimer / CRACK_REVEAL_DURATION;
@@ -1098,7 +1417,6 @@ export function createPendulum(root, options = {}) {
         crackEdgeGeo.setDrawRange(0, crackTotalVerts);
       }
 
-      // Update volumetric-looking dust particles
       let activeDust = 0;
       for (let i = 0; i < DUST_COUNT; i++) {
         if (dustAge[i] >= dustLife[i]) {
@@ -1108,15 +1426,16 @@ export function createPendulum(root, options = {}) {
         activeDust++;
         dustAge[i] += dt;
         const idx3 = i * 3;
-
-        // Air drag & subtle upward lift early, gentle settling later
         const drag = Math.exp(-dt * 2.4);
         dustVel[idx3] *= drag;
         dustVel[idx3 + 2] *= drag;
         dustVel[idx3 + 1] = dustVel[idx3 + 1] * drag - 0.55 * dt;
 
         dustPos[idx3] += dustVel[idx3] * dt;
-        dustPos[idx3 + 1] = Math.max(0.02, dustPos[idx3 + 1] + dustVel[idx3 + 1] * dt);
+        dustPos[idx3 + 1] = Math.max(
+          0.02,
+          dustPos[idx3 + 1] + dustVel[idx3 + 1] * dt
+        );
         dustPos[idx3 + 2] += dustVel[idx3 + 2] * dt;
 
         const frac = dustAge[i] / dustLife[i];
@@ -1129,7 +1448,6 @@ export function createPendulum(root, options = {}) {
       dustSizeAttr.needsUpdate = true;
       dustAlphaAttr.needsUpdate = true;
 
-      // Update solid 3D concrete debris chips
       let activeDebris = 0;
       for (let i = 0; i < DEBRIS_COUNT; i++) {
         if (debAge[i] >= debLife[i]) {
@@ -1168,7 +1486,6 @@ export function createPendulum(root, options = {}) {
       }
       debrisMesh.instanceMatrix.needsUpdate = true;
 
-      // Settle completely and halt continuous rAF loop once all effects finish
       if (
         shakeTimer <= 0 &&
         squashTimer <= 0 &&
@@ -1179,17 +1496,173 @@ export function createPendulum(root, options = {}) {
         activeDebris === 0
       ) {
         ball.scale.setScalar(scale);
-        ball.position.set(fallX, floorRestCenterY, 0);
-        cap.position.set(fallX, floorRestCenterY + r, 0);
+        placeBallAndCapAt(fallX, floorRestCenterY, rollAngleZ);
         dustPoints.visible = false;
         debrisMesh.visible = false;
         if (sectionsWrapper) sectionsWrapper.style.transform = "";
         syncCameraToScroll(m, 0, 0);
-        setState(STATE.SETTLED);
+
+        // If user already kept scrolling down toward Projects during fall, proceed straight to roll
+        if (getAboutToProjectsProgress(m) > 0.015) {
+          rampS = impactLocalU;
+          rampSVel = 0;
+          setState(STATE.TILTING_ROLL);
+        } else {
+          setState(STATE.SETTLED);
+          renderer.render(scene, camera);
+          stopLoop();
+          return;
+        }
+      }
+    }
+
+    // ── About -> Projects Stage 1 & 2: Clockwise Floor Tilt & Pure Rolling Physics ─
+    if (state === STATE.TILTING_ROLL) {
+      syncCameraToScroll(m);
+
+      const p = getAboutToProjectsProgress(m);
+      const maxSlope = width < 700 ? Math.min(opts.floorMaxTilt, 0.25) : opts.floorMaxTilt;
+      const targetTilt = maxSlope * smoothstep(p);
+      tiltAngle = reducedMotion
+        ? targetTilt
+        : THREE.MathUtils.lerp(tiltAngle, targetTilt, clamp(dt * 9.5, 0, 1));
+
+      // Tilt entire mechanical concrete platform & attached cracks clockwise around left hinge
+      floorGroup.rotation.set(0, 0, -tiltAngle);
+
+      if (tiltAngle > 0.008) {
+        // Solid sphere rolling without slipping on incline: a = (5/7) g sin(alpha)
+        const aRoll = (5 / 7) * opts.rollGravity * Math.sin(tiltAngle);
+        rampSVel = clamp(rampSVel + aRoll * dt, 0, 18);
+      } else {
+        // Floor flattened back to horizontal (user scrolled up): rolling brakes gently
+        rampSVel *= Math.exp(-dt * 5);
+        if (Math.abs(rampSVel) < 0.025 && p <= 0.01) {
+          rampSVel = 0;
+          tiltAngle = 0;
+          floorGroup.rotation.set(0, 0, 0);
+          fallX = floorPivotX + rampS;
+          fallY = floorRestCenterY;
+          placeBallAndCapAt(fallX, fallY, rollAngleZ);
+          setProjectsReveal(false);
+          setState(STATE.SETTLED);
+          renderer.render(scene, camera);
+          stopLoop();
+          return;
+        }
+      }
+
+      const prevS = rampS;
+      rampS += rampSVel * dt;
+      const ds = rampS - prevS;
+
+      // Exact geometric sphere-on-ramp surface contact: P = pivot + s*tangent + r*normal
+      const cosT = Math.cos(tiltAngle);
+      const sinT = Math.sin(tiltAngle);
+      const wx = floorPivotX + rampS * cosT + r * sinT;
+      const wy = floorContactWorldY - rampS * sinT + r * cosT;
+
+      // True non-slip angular rotation around +Z (rolling right rotates clockwise)
+      rollAngleZ -= ds / r;
+      placeBallAndCapAt(wx, wy, rollAngleZ);
+
+      // Contact shadow rolls underneath sphere along ramp surface
+      impactShadow.position.set(rampS, 0.004, 0);
+      impactShadowMat.opacity = 0.42;
+
+      // Stage 3: Slide Projects 16:9 showcase in from left -> right as ball nears right side
+      if (!projectsRevealSent && (rampS >= floorBeamLen * 0.68 || p >= 0.85)) {
+        setProjectsReveal(true);
+      }
+
+      // Transition cleanly off right lip of ramp toward bottom-right Projects landing
+      const rampExitS = floorBeamLen - r * 0.42;
+      if (rampS >= rampExitS && tiltAngle > 0.04) {
+        dropX = wx;
+        dropY = wy;
+        dropVX = clamp(rampSVel * cosT, 0.8, 5.2);
+        dropVY = -rampSVel * sinT - 2.2;
+        dropSpinVel = -rampSVel / r;
+        projFloorContactY = computeProjectsFloorWorldY(m);
+        projRestCenterY = projFloorContactY + r;
+        projFloorGroup.position.set(projRestX, projFloorContactY, 0);
+        projFloorGroup.visible = true;
+        projBounced = false;
+        setProjectsReveal(true);
+        setState(STATE.DROPPING_TO_PROJECTS);
+      }
+    }
+
+    // ── Stage 3 & 4: Continuous Freefall from Ramp Lip to Bottom-Right Projects Floor ─
+    if (state === STATE.DROPPING_TO_PROJECTS) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      projFloorContactY = computeProjectsFloorWorldY(m);
+      projRestCenterY = projFloorContactY + r;
+      projFloorGroup.position.set(projRestX, projFloorContactY, 0);
+
+      // Keep platform steady at target tilt while About scrolls upward out of view
+      const p = getAboutToProjectsProgress(m);
+      const maxSlope = width < 700 ? Math.min(opts.floorMaxTilt, 0.25) : opts.floorMaxTilt;
+      const targetTilt = maxSlope * smoothstep(p);
+      tiltAngle = THREE.MathUtils.lerp(tiltAngle, targetTilt, clamp(dt * 8, 0, 1));
+      floorContactWorldY = computeFloorWorldY(m);
+      floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
+      floorGroup.rotation.set(0, 0, -tiltAngle);
+      impactShadowMat.opacity = Math.max(0, impactShadowMat.opacity - dt * 2.5);
+      // Smoothly fade overhanging tilted ramp & cracks out as scroll reaches Projects header
+      setFloorVisualOpacity(1 - clamp((p - 0.86) / 0.14, 0, 1));
+
+      // Smoothly guide dropX toward right resting lane so ball stays cleanly in bounds on all viewports
+      dropVX += (projRestX - dropX) * 18 * dt;
+      dropVX *= Math.exp(-dt * 5.2);
+      dropX = clamp(dropX + dropVX * dt, -m.halfWorldW + r, m.halfWorldW - r * 0.9);
+
+      dropVY -= opts.fallGravity * 0.85 * dt;
+      dropY += dropVY * dt;
+      rollAngleZ += dropSpinVel * dt;
+      dropSpinVel *= Math.exp(-dt * 2.2);
+
+      // Ground contact shadow on Projects pad grows smoothly as ball approaches
+      const distProj = Math.max(0, dropY - projRestCenterY);
+      const pProx = clamp(1 - distProj / 5.5, 0, 1);
+      projShadowMat.opacity = 0.08 + pProx * 0.36;
+      const ps = 0.72 + pProx * 0.32;
+      projShadow.position.set(dropX - projRestX, 0.005, 0);
+      projShadow.scale.set(ps * 1.15, ps * 1.15, 1);
+
+      if (dropY <= projRestCenterY) {
+        const hitSpeed = Math.abs(dropVY);
+        dropY = projRestCenterY;
+        const rebound = hitSpeed * 0.12;
+        if (!projBounced && rebound > 0.9) {
+          dropVY = rebound;
+          projBounced = true;
+        } else {
+          dropVY = 0;
+        }
+      }
+
+      // Snap gently to stationary bottom-right resting point once bounce finishes
+      if (
+        dropVY === 0 &&
+        dropY <= projRestCenterY &&
+        Math.abs(dropX - projRestX) < 0.06 &&
+        Math.abs(tiltAngle - targetTilt) < 0.005
+      ) {
+        dropX = projRestX;
+        dropY = projRestCenterY;
+        projShadow.position.set(0, 0.005, 0);
+        projShadow.scale.set(1.04, 1.04, 1);
+        projShadowMat.opacity = 0.44;
+        placeBallAndCapAt(dropX, dropY, rollAngleZ);
+        setState(STATE.PROJECTS_SETTLED);
         renderer.render(scene, camera);
         stopLoop();
         return;
       }
+
+      placeBallAndCapAt(dropX, dropY, rollAngleZ);
     }
 
     renderer.render(scene, camera);
@@ -1232,7 +1705,7 @@ export function createPendulum(root, options = {}) {
       if (next.wipe !== undefined) {
         heroRoot.classList.toggle("wipe-on", !!next.wipe);
       }
-      if (state === STATE.SETTLED) {
+      if (state === STATE.SETTLED || state === STATE.PROJECTS_SETTLED) {
         renderer.render(scene, camera);
       }
     },
@@ -1264,6 +1737,10 @@ export function createPendulum(root, options = {}) {
       floorMaskTex.dispose();
       floorSlabGeo.dispose();
       floorSlabMat.dispose();
+      floorBeamGeo.dispose();
+      floorBeamMat.dispose();
+      floorHairlineGeo.dispose();
+      floorHairlineMat.dispose();
       impactShadowGeo.dispose();
       impactShadowMat.dispose();
       crackDarkGeo.dispose();
@@ -1274,6 +1751,11 @@ export function createPendulum(root, options = {}) {
       dustMat.dispose();
       debrisGeo.dispose();
       debrisMat.dispose();
+      radialPadTex.dispose();
+      projPadGeo.dispose();
+      projPadMat.dispose();
+      projShadowGeo.dispose();
+      projShadowMat.dispose();
       renderer.dispose();
       scene.clear();
     },

@@ -3,7 +3,10 @@ export type PendulumState =
   | "ROOF_COLLISION"
   | "FALLING"
   | "IMPACT"
-  | "SETTLED";
+  | "SETTLED"
+  | "TILTING_ROLL"
+  | "DROPPING_TO_PROJECTS"
+  | "PROJECTS_SETTLED";
 
 export type PendulumQuestion = string | { text: string; link?: string };
 
@@ -32,8 +35,14 @@ export type PendulumOptions = {
   fallBounce?: number;
   /** Minimum rebound velocity required for micro-bounce (world units / s). */
   bounceStopVelocity?: number;
+  /** Maximum clockwise slope angle of the About floor (radians). */
+  floorMaxTilt?: number;
+  /** Gravity used for rolling acceleration down the tilted About floor (world units / s²). */
+  rollGravity?: number;
   /** Called whenever the animation state machine transitions. */
   onStateChange?: (state: PendulumState) => void;
+  /** Called when the ball triggers Projects showcase reveal (true) or resets back above About (false). */
+  onProjectsReveal?: (revealed: boolean) => void;
 };
 
 export interface PendulumInstance {

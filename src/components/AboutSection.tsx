@@ -23,7 +23,7 @@ export function AboutSection({ revealed }: AboutSectionProps) {
         </p>
       </div>
 
-      {/* Physical floor plane reference used for dynamic 3D sphere-floor collision */}
+      {/* Layout coordinate anchor used for dynamic 3D floor height & tilt pivot */}
       <div className="about-floor" data-about-floor aria-hidden="true" />
     </section>
   );
