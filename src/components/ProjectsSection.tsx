@@ -1,16 +1,21 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { PROJECTS, type Project } from "@/data/projects";
+import { projects, type Project } from "@/data/projects";
 
 interface ProjectsSectionProps {
-  /** Becomes true when the rolling 3D ball reveals Projects (or when scrolled into view). */
+  /** Becomes true when the rolling 3D ball reveals Projects. */
   revealed: boolean;
+  /** Becomes true as Projects retracts cleanly rightward toward Experience. */
+  retracted?: boolean;
 }
 
 type CarouselPhase = "idle" | "exiting" | "entering-prep" | "entering";
 
-export function ProjectsSection({ revealed }: ProjectsSectionProps) {
+export function ProjectsSection({
+  revealed,
+  retracted = false,
+}: ProjectsSectionProps) {
   const sectionRef = useRef<HTMLElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const timerIds = useRef<number[]>([]);
@@ -19,15 +24,22 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
   const [phase, setPhase] = useState<CarouselPhase>("idle");
   const [videoError, setVideoError] = useState(false);
 
-  const projects: Project[] = PROJECTS;
-  const currentProject: Project | undefined = projects[activeIndex];
+  const safeIndex =
+    projects.length > 0 ? activeIndex % projects.length : 0;
+  const currentProject: Project | undefined = projects[safeIndex];
 
   const clearTimers = useCallback(() => {
     timerIds.current.forEach((id) => window.clearTimeout(id));
     timerIds.current = [];
   }, []);
 
-  // Pause video automatically whenever the Projects section leaves the viewport
+  // Pause video automatically whenever the Projects section leaves viewport or retracts
+  useEffect(() => {
+    if (retracted) {
+      videoRef.current?.pause();
+    }
+  }, [retracted]);
+
   useEffect(() => {
     const el = sectionRef.current;
     if (!el || typeof IntersectionObserver === "undefined") return;
@@ -46,7 +58,6 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
     return () => observer.disconnect();
   }, []);
 
-  // Reset timers cleanly on unmount
   useEffect(() => {
     const videoEl = videoRef.current;
     return () => {
@@ -56,10 +67,8 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
   }, [clearTimers]);
 
   const handleNextProject = useCallback(() => {
-    // Prevent overlapping transitions during active carousel animation
     if (phase !== "idle" || projects.length <= 1) return;
 
-    // Immediately stop active video playback before sliding out
     if (videoRef.current) {
       videoRef.current.pause();
     }
@@ -82,8 +91,6 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
       setActiveIndex((prev) => (prev + 1) % projects.length);
       setPhase("entering-prep");
 
-      // Double rAF guarantees browser paints the left off-stage starting offset cleanly
-      // before activating the cubic-bezier(0.16, 1, 0.3, 1) ease-out entrance transition.
       requestAnimationFrame(() => {
         requestAnimationFrame(() => {
           setPhase("entering");
@@ -97,9 +104,8 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
     }, 340);
 
     timerIds.current.push(exitTimer);
-  }, [clearTimers, phase, projects.length]);
+  }, [clearTimers, phase]);
 
-  // Keyboard support: ArrowRight advances project when focus is within section (but not inside <video>)
   const handleKeyDown = (e: React.KeyboardEvent<HTMLElement>) => {
     const tag = (e.target as HTMLElement)?.tagName;
     if (tag === "VIDEO" || tag === "INPUT" || tag === "TEXTAREA") return;
@@ -114,10 +120,15 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
   const hasVideo = Boolean(currentProject.videoUrl) && !videoError;
   const hasLiveUrl = Boolean(currentProject.liveUrl);
   const hasGithubUrl = Boolean(currentProject.githubUrl);
+  const hasDescription = Boolean(currentProject.description);
+  const hasTech =
+    Array.isArray(currentProject.technologies) &&
+    currentProject.technologies.length > 0;
 
   const stageClass = [
     "projects-stage",
     revealed ? "is-revealed" : "",
+    retracted ? "is-retracted-right" : "",
     phase === "exiting" ? "is-exiting" : "",
     phase === "entering-prep" ? "is-entering-prep" : "",
     phase === "entering" ? "is-entering" : "",
@@ -134,10 +145,12 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
       aria-label="Selected Projects"
     >
       <div className="projects-inner">
-        <div className="projects-header">
+        <div
+          className={`projects-header${retracted ? " is-retracted-right" : ""}`}
+        >
           <div className="projects-heading-group">
             <p className="projects-kicker">
-              Selected Projects · {String(activeIndex + 1).padStart(2, "0")} /{" "}
+              Selected Projects · {String(safeIndex + 1).padStart(2, "0")} /{" "}
               {String(projects.length).padStart(2, "0")}
             </p>
             <h2 className="projects-section-title">SELECTED PROJECTS</h2>
@@ -147,6 +160,7 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
             type="button"
             className="projects-next-btn"
             onClick={handleNextProject}
+            disabled={projects.length <= 1}
             aria-label="Next Project"
           >
             NEXT PROJECT →
@@ -160,9 +174,24 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
                 <h3 className="project-title">{currentProject.title}</h3>
                 <p className="project-category">{currentProject.category}</p>
               </div>
-              <p className="project-description">
-                {currentProject.description}
-              </p>
+              <div className="project-meta-side">
+                <p
+                  className={`project-description${!hasDescription ? " is-placeholder" : ""}`}
+                >
+                  {hasDescription
+                    ? currentProject.description
+                    : "Project overview pending — add description in src/data/projects.ts."}
+                </p>
+                {hasTech && (
+                  <ul className="project-tech-list" aria-label="Technologies">
+                    {currentProject.technologies.map((tech) => (
+                      <li key={tech} className="project-tech-tag">
+                        {tech}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
             </div>
 
             {/* 16:9 Live Demonstration Container */}
@@ -185,14 +214,16 @@ export function ProjectsSection({ revealed }: ProjectsSectionProps) {
                   role="region"
                   aria-label={`${currentProject.title} demonstration video placeholder`}
                 >
-                  <span className="project-fallback-badge">16 : 9 · HTML5 MP4</span>
+                  <span className="project-fallback-badge">
+                    16 : 9 · HTML5 MP4
+                  </span>
                   <strong className="project-fallback-title">
                     {currentProject.title}
                   </strong>
                   <p className="project-fallback-note">
                     {videoError
                       ? "Unable to load configured demonstration video."
-                      : `Demonstration video not configured yet — supply videoUrl in src/data/projects.ts`}
+                      : "Demonstration video not configured yet — supply videoUrl in src/data/projects.ts"}
                   </p>
                 </div>
               )}

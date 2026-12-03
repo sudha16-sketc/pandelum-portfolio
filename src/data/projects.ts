@@ -5,50 +5,52 @@ export interface Project {
   description: string;
   /** Path or URL to an MP4 / WebM 16:9 demo video (e.g. "/videos/learnquest.mp4"). */
   videoUrl: string;
-  /** Deployed live URL. Leave empty until configured. */
+  /** Deployed live website URL. Leave empty until configured. */
   liveUrl: string;
   /** GitHub repository URL. Leave empty until configured. */
   githubUrl: string;
+  /** Technologies used in this project. */
+  technologies: string[];
 }
 
 /**
- * Centralized portfolio project configuration.
- * Add a new object here to append it automatically to the infinite Projects carousel.
- * Note: Populate videoUrl, liveUrl, and githubUrl when final deployment links and assets are ready.
+ * Centralized portfolio project configuration (single source of truth).
+ * Add, edit, reorder, or remove entries here to update the infinite Projects carousel automatically.
+ * Note: Video URLs, live deployment links, and repository URLs marked empty await your final URLs.
  */
-export const PROJECTS: Project[] = [
+export const projects: Project[] = [
   {
     id: "learnquest",
     title: "LearnQuest",
-    category: "EdTech Platform · Full-Stack Engineering",
-    description:
-      "Interactive adaptive learning workspace built with structured curriculum progression, live assessments, and milestone tracking.",
+    category: "Portfolio Project · Configure category in src/data/projects.ts",
+    description: "",
     videoUrl: "",
     liveUrl: "",
     githubUrl: "",
+    technologies: [],
   },
   {
     id: "shadow-ai",
     title: "Shadow AI",
-    category: "AI Systems · Developer Intelligence",
-    description:
-      "Autonomous context-aware AI assistant designed for local workflow automation, codebase reasoning, and real-time synthesis.",
+    category: "Portfolio Project · Configure category in src/data/projects.ts",
+    description: "",
     videoUrl: "",
     liveUrl: "",
     githubUrl: "",
+    technologies: [],
   },
   {
     id: "teleradiology-pacs",
     title: "Teleradiology PACS",
-    category: "Medical Imaging · Cloud Diagnostic Infrastructure",
-    description:
-      "Low-latency DICOM study viewer and diagnostic routing pipeline built for distributed radiology reporting workflows.",
+    category: "Portfolio Project · Configure category in src/data/projects.ts",
+    description: "",
     videoUrl: "",
     liveUrl: "",
     githubUrl: "",
+    technologies: [],
   },
   {
-    id: "maison-lune",
+    id: "pendulum-portfolio",
     title: "Maison Lune — Pendulum",
     category: "Interactive 3D Web · Custom Physics",
     description:
@@ -56,5 +58,9 @@ export const PROJECTS: Project[] = [
     videoUrl: "",
     liveUrl: "",
     githubUrl: "",
+    technologies: ["Next.js", "React", "TypeScript", "Three.js"],
   },
 ];
+
+/** Backwards-compatible alias for projects array. */
+export const PROJECTS = projects;

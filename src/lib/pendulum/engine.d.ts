@@ -6,7 +6,32 @@ export type PendulumState =
   | "SETTLED"
   | "TILTING_ROLL"
   | "DROPPING_TO_PROJECTS"
-  | "PROJECTS_SETTLED";
+  | "PROJECTS_SETTLED"
+  | "PROJECTS_TO_EXPERIENCE"
+  | "EXPERIENCE_TIMELINE"
+  | "EXPERIENCE_EXIT"
+  | "EXPERIENCE_COMPLETE";
+
+export type CheckpointVisualState =
+  | "inactive"
+  | "approaching"
+  | "active"
+  | "completed";
+
+export interface ExperienceEngineSnapshot {
+  /** Active checkpoint index (-1 during track entrance, final index during exit). */
+  activeIndex: number;
+  /** Per-checkpoint mechanical trigger state dynamically matching experiencesCount. */
+  checkpointStates: CheckpointVisualState[];
+  /** Screen X coordinate (CSS px) of the currently focused checkpoint trigger on the rail. */
+  activeTriggerScreenX: number;
+  /** Normalized track assembly progress (0 -> 1). */
+  trackAssembly: number;
+  /** True while ball is actively exiting through right-side tunnel. */
+  exiting: boolean;
+  /** Normalized ball horizontal position along the track (0 -> 1). */
+  ballProgress: number;
+}
 
 export type PendulumQuestion = string | { text: string; link?: string };
 
@@ -39,14 +64,34 @@ export type PendulumOptions = {
   floorMaxTilt?: number;
   /** Gravity used for rolling acceleration down the tilted About floor (world units / s²). */
   rollGravity?: number;
+  /** Dynamic number of Experience checkpoints driven from src/data/experiences.ts. */
+  experiencesCount?: number;
+  /** Tunable horizontal rolling speed ceiling along the Experience track (world units / s). */
+  trackMaxSpeed?: number;
+  /** Tunable rolling acceleration toward checkpoint target along Experience rail. */
+  trackAcceleration?: number;
+  /** Tunable rolling braking deceleration near checkpoints. */
+  trackDeceleration?: number;
+  /** Tunable viscous rolling damping on Experience rail. */
+  trackFriction?: number;
+  /** Stopping snap radius around a mechanical checkpoint trigger (world units). */
+  checkpointStopDist?: number;
   /** Called whenever the animation state machine transitions. */
   onStateChange?: (state: PendulumState) => void;
-  /** Called when the ball triggers Projects showcase reveal (true) or resets back above About (false). */
+  /** Called when the ball reveals Projects showcase (true) or resets above About (false). */
   onProjectsReveal?: (revealed: boolean) => void;
+  /** Called when Projects showcase retracts right toward Experience (true) or restores (false). */
+  onProjectsRetract?: (retracted: boolean) => void;
+  /** Called when Experience track/checkpoint states update meaningfully (avoiding per-frame churn). */
+  onExperienceUpdate?: (snapshot: ExperienceEngineSnapshot) => void;
+  /** Called cleanly after ball enters the right-side exit tunnel (extensible hook for future sections). */
+  onExperienceExit?: () => void;
 };
 
 export interface PendulumInstance {
   getState(): PendulumState;
+  /** Smoothly scrolls page to bring the specified Experience checkpoint into active detent. */
+  goToExperience(index: number): void;
   update(options?: Partial<PendulumOptions>): void;
   destroy(): void;
 }

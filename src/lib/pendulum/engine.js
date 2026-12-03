@@ -25,8 +25,18 @@ export const DEFAULTS = {
   // Tunable floor tilt & rolling parameters (About -> Projects)
   floorMaxTilt: 0.28,
   rollGravity: 66,
+  // Tunable Experience mechanical track parameters (Projects -> Experience -> Exit)
+  experiencesCount: 3,
+  trackMaxSpeed: 10.5,
+  trackAcceleration: 26,
+  trackDeceleration: 34,
+  trackFriction: 7.5,
+  checkpointStopDist: 0.075,
   onStateChange: undefined,
   onProjectsReveal: undefined,
+  onProjectsRetract: undefined,
+  onExperienceUpdate: undefined,
+  onExperienceExit: undefined,
 };
 
 const STATE = {
@@ -38,6 +48,17 @@ const STATE = {
   TILTING_ROLL: "TILTING_ROLL",
   DROPPING_TO_PROJECTS: "DROPPING_TO_PROJECTS",
   PROJECTS_SETTLED: "PROJECTS_SETTLED",
+  PROJECTS_TO_EXPERIENCE: "PROJECTS_TO_EXPERIENCE",
+  EXPERIENCE_TIMELINE: "EXPERIENCE_TIMELINE",
+  EXPERIENCE_EXIT: "EXPERIENCE_EXIT",
+  EXPERIENCE_COMPLETE: "EXPERIENCE_COMPLETE",
+};
+
+const CP_STATE = {
+  INACTIVE: "inactive",
+  APPROACHING: "approaching",
+  ACTIVE: "active",
+  COMPLETED: "completed",
 };
 
 const norm = (qs) =>
@@ -78,7 +99,6 @@ function createFloorMaskTexture() {
     ctx.fillStyle = gradY;
     ctx.fillRect(0, 0, w, h);
 
-    // Gently soften far-right edge while preserving clean left hinge
     ctx.globalCompositeOperation = "destination-in";
     const gradX = ctx.createLinearGradient(0, 0, w, 0);
     gradX.addColorStop(0, "rgba(255,255,255,1)");
@@ -119,6 +139,46 @@ function createRadialPadTexture() {
   return tex;
 }
 
+/** Procedural extruded industrial cogged gear geometry with axle bore. */
+function createGearGeometry(outerRadius, teeth, thickness) {
+  const shape = new THREE.Shape();
+  const rootR = outerRadius * 0.78;
+  const step = (Math.PI * 2) / teeth;
+
+  for (let i = 0; i < teeth; i++) {
+    const a0 = i * step;
+    const a1 = a0 + step * 0.22;
+    const a2 = a0 + step * 0.34;
+    const a3 = a0 + step * 0.66;
+    const a4 = a0 + step * 0.78;
+
+    const p0x = Math.cos(a0) * rootR;
+    const p0y = Math.sin(a0) * rootR;
+    if (i === 0) shape.moveTo(p0x, p0y);
+    else shape.lineTo(p0x, p0y);
+
+    shape.lineTo(Math.cos(a1) * rootR, Math.sin(a1) * rootR);
+    shape.lineTo(Math.cos(a2) * outerRadius, Math.sin(a2) * outerRadius);
+    shape.lineTo(Math.cos(a3) * outerRadius, Math.sin(a3) * outerRadius);
+    shape.lineTo(Math.cos(a4) * rootR, Math.sin(a4) * rootR);
+  }
+  shape.closePath();
+
+  const hole = new THREE.Path();
+  hole.absarc(0, 0, outerRadius * 0.28, 0, Math.PI * 2, true);
+  shape.holes.push(hole);
+
+  const geo = new THREE.ExtrudeGeometry(shape, {
+    depth: thickness,
+    bevelEnabled: true,
+    bevelThickness: thickness * 0.16,
+    bevelSize: outerRadius * 0.04,
+    bevelSegments: 2,
+  });
+  geo.center();
+  return geo;
+}
+
 export function createPendulum(root, options = {}) {
   const opts = {
     ...DEFAULTS,
@@ -135,6 +195,9 @@ export function createPendulum(root, options = {}) {
   const aboutFloorNode = root.querySelector("[data-about-floor]");
   const projectsSectionNode = root.querySelector("[data-projects-section]");
   const projectsFloorNode = root.querySelector("[data-projects-floor]");
+  const expSectionNode = root.querySelector("[data-experience-section]");
+  const expStickyNode = root.querySelector("[data-experience-sticky]");
+  const expTrackNode = root.querySelector("[data-experience-track]");
   const cordNode = root.querySelector("[data-pendulum-cord]");
   const questionNode = root.querySelector("[data-pendulum-question]");
   const answerNode = root.querySelector("[data-pendulum-answer]");
@@ -159,7 +222,7 @@ export function createPendulum(root, options = {}) {
   camera.position.set(0, -0.15, 13.8);
   const vFovRad = THREE.MathUtils.degToRad(camera.fov);
 
-  // Studio light rig — Y-tracked to camera so metallic ball reflections stay identical everywhere
+  // Studio light rig — Y-tracked to camera so metallic ball & brushed steel stay consistent
   const hemiLight = new THREE.HemisphereLight(0xffffff, 0x332211, 2.4);
   scene.add(hemiLight);
 
@@ -174,15 +237,17 @@ export function createPendulum(root, options = {}) {
   // Scene-level groups for seamless reparenting (ZERO duplication of ball mesh)
   const pendulumGroup = new THREE.Group();
   const freeGroup = new THREE.Group();
-  // floorGroup pivots around its left hinge edge (u = 0) to tilt clockwise down to the right
   const floorGroup = new THREE.Group();
   const projFloorGroup = new THREE.Group();
+  const expTrackGroup = new THREE.Group();
   scene.add(pendulumGroup);
   scene.add(freeGroup);
   scene.add(floorGroup);
   scene.add(projFloorGroup);
+  scene.add(expTrackGroup);
   floorGroup.visible = false;
   projFloorGroup.visible = false;
+  expTrackGroup.visible = false;
 
   // Pendulum geometry & constraint
   const anchor = new THREE.Vector3(0, 3.8, 0);
@@ -190,7 +255,7 @@ export function createPendulum(root, options = {}) {
   const movementPlane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 0);
   const planeIntersect = new THREE.Vector3();
 
-  // Single persistent 3D metallic ball (reused across Hero -> About -> Projects)
+  // Single persistent 3D metallic ball (reused Hero -> About -> Projects -> Experience -> Tunnel)
   const ballRadius = 0.88;
   const ballGeometry = new THREE.SphereGeometry(ballRadius, 64, 64);
   const ballMaterial = new THREE.MeshPhysicalMaterial({
@@ -204,7 +269,7 @@ export function createPendulum(root, options = {}) {
   ball.scale.setScalar(opts.tileScale || 1);
   pendulumGroup.add(ball);
 
-  // Metallic collar cap (moves physically with the ball through impact & rolling)
+  // Metallic collar cap (moves physically with the same ball throughout all stages)
   const capGeometry = new THREE.CylinderGeometry(0.12, 0.18, 0.22, 32);
   const capMaterial = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
@@ -252,7 +317,7 @@ export function createPendulum(root, options = {}) {
   const floorMaskTex = createFloorMaskTexture();
   const floorSlabGeo = new THREE.PlaneGeometry(1, 14);
   floorSlabGeo.rotateX(-Math.PI / 2);
-  floorSlabGeo.translate(0.5, 0, 0); // Left hinge edge locked at u = 0
+  floorSlabGeo.translate(0.5, 0, 0);
   const floorSlabMat = new THREE.MeshStandardMaterial({
     color: 0x1a1917,
     roughness: 0.96,
@@ -266,9 +331,8 @@ export function createPendulum(root, options = {}) {
   floorSlab.renderOrder = 1;
   floorGroup.add(floorSlab);
 
-  // Heavy mechanical concrete/steel platform beam below top surface (rotates cleanly with floor)
   const floorBeamGeo = new THREE.BoxGeometry(1, 0.18, 0.56);
-  floorBeamGeo.translate(0.5, -0.09, 0); // Top edge sits flush at v = 0
+  floorBeamGeo.translate(0.5, -0.09, 0);
   const floorBeamMat = new THREE.MeshStandardMaterial({
     color: 0x1e1c19,
     roughness: 0.85,
@@ -278,7 +342,6 @@ export function createPendulum(root, options = {}) {
   floorBeam.renderOrder = 1;
   floorGroup.add(floorBeam);
 
-  // Crisp architectural platform seam hairline along v = 0 (moves with floor during tilt)
   const floorHairlineGeo = new THREE.BufferGeometry();
   floorHairlineGeo.setAttribute(
     "position",
@@ -297,7 +360,6 @@ export function createPendulum(root, options = {}) {
   floorHairline.renderOrder = 2;
   floorGroup.add(floorHairline);
 
-  // 3D contact shadow resting on top of the floor under the falling/rolling ball
   const impactShadowGeo = new THREE.CircleGeometry(1.3, 40);
   impactShadowGeo.rotateX(-Math.PI / 2);
   const impactShadowMat = new THREE.MeshBasicMaterial({
@@ -311,7 +373,6 @@ export function createPendulum(root, options = {}) {
   impactShadow.renderOrder = 2;
   floorGroup.add(impactShadow);
 
-  // Procedural concrete cracks in XZ floor plane (locked in floorGroup local coords -> tilt with floor)
   const MAX_CRACK_VERTS = 1600;
   const crackDarkPos = new Float32Array(MAX_CRACK_VERTS * 3);
   const crackDarkGeo = new THREE.BufferGeometry();
@@ -349,7 +410,7 @@ export function createPendulum(root, options = {}) {
   crackEdgeLines.renderOrder = 3;
   floorGroup.add(crackEdgeLines);
 
-  // Volumetric-looking dust particles (single THREE.Points draw call with soft radial shader)
+  // Volumetric-looking dust particles
   const DUST_COUNT = 78;
   const dustPos = new Float32Array(DUST_COUNT * 3);
   const dustCol = new Float32Array(DUST_COUNT * 3);
@@ -409,7 +470,6 @@ export function createPendulum(root, options = {}) {
   dustPoints.renderOrder = 6;
   floorGroup.add(dustPoints);
 
-  // Solid 3D concrete debris chips (single InstancedMesh)
   const DEBRIS_COUNT = 22;
   const debrisGeo = new THREE.DodecahedronGeometry(0.055, 0);
   const debrisMat = new THREE.MeshStandardMaterial({
@@ -431,7 +491,7 @@ export function createPendulum(root, options = {}) {
   const debLife = new Float32Array(DEBRIS_COUNT);
   const debDummy = new THREE.Object3D();
 
-  // ── Projects Floor Group (grounded contact shadow at bottom-right rest) ─────
+  // ── Projects Floor Group ───────────────────────────────────────────────────
   const radialPadTex = createRadialPadTexture();
   const projPadGeo = new THREE.PlaneGeometry(4.2, 3.2);
   projPadGeo.rotateX(-Math.PI / 2);
@@ -460,6 +520,249 @@ export function createPendulum(root, options = {}) {
   projShadow.position.set(0, 0.005, 0);
   projShadow.renderOrder = 2;
   projFloorGroup.add(projShadow);
+
+  // ── Experience Industrial Mechanical Track, Gears, Checkpoints & Tunnel ────
+  const TRACK_SEGMENTS = 6;
+
+  // Shared industrial materials
+  const steelRailMat = new THREE.MeshStandardMaterial({
+    color: 0x3b3834,
+    roughness: 0.34,
+    metalness: 0.82,
+  });
+  const steelDarkMat = new THREE.MeshStandardMaterial({
+    color: 0x1c1a17,
+    roughness: 0.56,
+    metalness: 0.65,
+  });
+  const steelTrimMat = new THREE.LineBasicMaterial({
+    color: 0xf5f2ea,
+    transparent: true,
+    opacity: 0.22,
+  });
+  const gearMat = new THREE.MeshStandardMaterial({
+    color: 0x625c54,
+    roughness: 0.28,
+    metalness: 0.86,
+  });
+
+  // Shared segment geometries (top rail surface locked cleanly at v = 0)
+  const segRailGeo = new THREE.BoxGeometry(1, 0.11, 0.68);
+  segRailGeo.translate(0.5, -0.055, 0);
+  const segBeamGeo = new THREE.BoxGeometry(1, 0.24, 0.34);
+  segBeamGeo.translate(0.5, -0.23, 0);
+  const segHairGeo = new THREE.BufferGeometry();
+  segHairGeo.setAttribute(
+    "position",
+    new THREE.BufferAttribute(
+      new Float32Array([0, 0.003, 0.342, 1, 0.003, 0.342]),
+      3
+    )
+  );
+  const jointBracketGeo = new THREE.BoxGeometry(0.11, 0.42, 0.78);
+  const jointRollerGeo = new THREE.CylinderGeometry(0.1, 0.1, 0.78, 16);
+  jointRollerGeo.rotateX(Math.PI / 2);
+  const sharedGearGeo = createGearGeometry(0.24, 12, 0.08);
+  const largeGearGeo = createGearGeometry(0.36, 16, 0.09);
+
+  // Contact shadow following ball across horizontal Experience track
+  const trackShadowGeo = new THREE.CircleGeometry(1.15, 32);
+  trackShadowGeo.rotateX(-Math.PI / 2);
+  const trackShadowMat = new THREE.MeshBasicMaterial({
+    color: 0x000000,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const trackShadow = new THREE.Mesh(trackShadowGeo, trackShadowMat);
+  trackShadow.position.set(0, 0.005, 0);
+  trackShadow.renderOrder = 2;
+  expTrackGroup.add(trackShadow);
+
+  // Modular rail segments array
+  const segUnits = [];
+  for (let i = 0; i < TRACK_SEGMENTS; i++) {
+    const unit = new THREE.Group();
+    const beamContainer = new THREE.Group();
+
+    const topRail = new THREE.Mesh(segRailGeo, steelRailMat);
+    const webBeam = new THREE.Mesh(segBeamGeo, steelDarkMat);
+    const hairline = new THREE.Line(segHairGeo, steelTrimMat);
+    beamContainer.add(topRail, webBeam, hairline);
+
+    const jointGroup = new THREE.Group();
+    const bracket = new THREE.Mesh(jointBracketGeo, steelDarkMat);
+    bracket.position.set(0, -0.17, 0);
+    const roller = new THREE.Mesh(jointRollerGeo, steelRailMat);
+    roller.position.set(0, -0.14, 0);
+    const gear = new THREE.Mesh(sharedGearGeo, gearMat);
+    gear.position.set(0, -0.22, 0.42);
+
+    // Underside vertical support strut anchored downward
+    const strut = new THREE.Mesh(jointBracketGeo, steelDarkMat);
+    strut.scale.set(0.85, 2.2, 0.6);
+    strut.position.set(0, -0.78, -0.1);
+
+    jointGroup.add(bracket, roller, gear, strut);
+    unit.add(beamContainer, jointGroup);
+    expTrackGroup.add(unit);
+    segUnits.push({ unit, beamContainer, gear, roller, scaleX: 0 });
+  }
+
+  // Track entrance flange gear on far-left edge
+  const intakeDriveGear = new THREE.Mesh(largeGearGeo, gearMat);
+  intakeDriveGear.position.set(-6, -0.26, 0.42);
+  expTrackGroup.add(intakeDriveGear);
+
+  // Dynamic Checkpoint Bays Container + Reusable Geometries
+  const expCheckpointsGroup = new THREE.Group();
+  expTrackGroup.add(expCheckpointsGroup);
+
+  const cpHousingGeo = new THREE.BoxGeometry(1, 0.16, 0.82);
+  const cpPlungerGeo = new THREE.BoxGeometry(1, 0.08, 0.56);
+  const cpRiserGeo = new THREE.BoxGeometry(0.11, 0.42, 0.11);
+  const cpIndGeo = new THREE.BoxGeometry(0.24, 0.07, 0.08);
+  const checkpointBays = [];
+
+  const clearDynamicCheckpoints = () => {
+    for (const bay of checkpointBays) {
+      expCheckpointsGroup.remove(bay.group);
+      bay.plungerMat.dispose();
+      bay.indMat.dispose();
+    }
+    checkpointBays.length = 0;
+  };
+
+  const rebuildCheckpoints = (count) => {
+    clearDynamicCheckpoints();
+    const safeCount = Math.max(1, count | 0);
+    for (let i = 0; i < safeCount; i++) {
+      const g = new THREE.Group();
+
+      const housing = new THREE.Mesh(cpHousingGeo, steelDarkMat);
+      housing.position.set(0, -0.09, 0);
+
+      const plungerMat = new THREE.MeshStandardMaterial({
+        color: 0x767067,
+        roughness: 0.3,
+        metalness: 0.85,
+      });
+      const plunger = new THREE.Mesh(cpPlungerGeo, plungerMat);
+      plunger.position.set(0, 0.035, 0);
+
+      const gear = new THREE.Mesh(sharedGearGeo, gearMat);
+      gear.position.set(0, -0.18, 0.44);
+
+      const riser = new THREE.Mesh(cpRiserGeo, steelRailMat);
+      riser.position.set(0, 0.05, -0.34);
+      riser.scale.set(1, 0.01, 1);
+
+      const indMat = new THREE.MeshStandardMaterial({
+        color: 0x2c2925,
+        roughness: 0.35,
+        metalness: 0.72,
+      });
+      const indicator = new THREE.Mesh(cpIndGeo, indMat);
+      indicator.position.set(0, 0.02, 0.43);
+
+      g.add(housing, plunger, gear, riser, indicator);
+      expCheckpointsGroup.add(g);
+
+      checkpointBays.push({
+        index: i,
+        group: g,
+        housing,
+        plunger,
+        plungerMat,
+        gear,
+        riser,
+        indicator,
+        indMat,
+        normFrac: safeCount <= 1 ? 0.46 : 0.14 + (i / (safeCount - 1)) * 0.62,
+        worldX: 0,
+        depress: 0,
+        riserExt: 0,
+        gearRot: 0,
+        state: CP_STATE.INACTIVE,
+      });
+    }
+  };
+
+  rebuildCheckpoints(opts.experiencesCount);
+
+  // Right-side Circular Industrial Exit Tunnel + Iris Shutter Blades
+  const expTunnelGroup = new THREE.Group();
+  expTrackGroup.add(expTunnelGroup);
+
+  const tunnelFlangeGeo = new THREE.TorusGeometry(ballRadius * 1.42, 0.13, 16, 44);
+  tunnelFlangeGeo.rotateY(Math.PI / 2);
+  const tunnelFlange = new THREE.Mesh(tunnelFlangeGeo, gearMat);
+
+  // Outer cylindrical housing sleeve (provides true 3D occlusion when ball moves inside throat)
+  const tunnelSleeveGeo = new THREE.CylinderGeometry(
+    ballRadius * 1.54,
+    ballRadius * 1.54,
+    2.9,
+    36,
+    1,
+    true
+  );
+  tunnelSleeveGeo.rotateZ(Math.PI / 2);
+  tunnelSleeveGeo.translate(1.45, 0, 0);
+  const tunnelSleeve = new THREE.Mesh(tunnelSleeveGeo, steelDarkMat);
+
+  // Deep matte black recessed tunnel bore
+  const tunnelVoidGeo = new THREE.CylinderGeometry(
+    ballRadius * 1.38,
+    ballRadius * 1.38,
+    2.85,
+    36,
+    1,
+    true
+  );
+  tunnelVoidGeo.rotateZ(Math.PI / 2);
+  tunnelVoidGeo.translate(1.425, 0, 0);
+  const tunnelVoidMat = new THREE.MeshBasicMaterial({
+    color: 0x050504,
+    side: THREE.BackSide,
+  });
+  const tunnelVoid = new THREE.Mesh(tunnelVoidGeo, tunnelVoidMat);
+
+  const tunnelBackGeo = new THREE.CircleGeometry(ballRadius * 1.38, 32);
+  tunnelBackGeo.rotateY(-Math.PI / 2);
+  const tunnelBackMat = new THREE.MeshBasicMaterial({ color: 0x040403 });
+  const tunnelBack = new THREE.Mesh(tunnelBackGeo, tunnelBackMat);
+  tunnelBack.position.set(2.8, 0, 0);
+
+  const tunnelCollarGear = new THREE.Mesh(largeGearGeo, steelRailMat);
+  tunnelCollarGear.rotation.y = Math.PI / 2;
+  tunnelCollarGear.scale.setScalar(1.45);
+  tunnelCollarGear.position.set(-0.08, -ballRadius - 0.18, 0.3);
+
+  expTunnelGroup.add(
+    tunnelFlange,
+    tunnelSleeve,
+    tunnelVoid,
+    tunnelBack,
+    tunnelCollarGear
+  );
+
+  // 6 Steel Iris Shutter Blades guarding tunnel mouth (part cleanly as ball accelerates into tunnel)
+  const IRIS_BLADES = 6;
+  const irisBladeGeo = new THREE.BoxGeometry(0.06, ballRadius * 1.35, ballRadius * 0.92);
+  const irisBlades = [];
+  for (let b = 0; b < IRIS_BLADES; b++) {
+    const pivot = new THREE.Group();
+    const ang = (b / IRIS_BLADES) * Math.PI * 2;
+    const blade = new THREE.Mesh(irisBladeGeo, steelDarkMat);
+    blade.position.set(0.02, ballRadius * 0.56, 0);
+    pivot.add(blade);
+    pivot.rotation.x = ang;
+    expTunnelGroup.add(pivot);
+    irisBlades.push({ pivot, blade, baseAng: ang });
+  }
+  // Angle tunnel mouth slightly toward viewer so circular portal interior is distinctly visible
+  expTunnelGroup.rotation.y = -0.46;
 
   // ── Runtime State ──────────────────────────────────────────────────────────
   let state = STATE.SWINGING;
@@ -505,14 +808,14 @@ export function createPendulum(root, options = {}) {
   let crackRevealTimer = 0;
   const CRACK_REVEAL_DURATION = 0.14;
 
-  // About -> Projects floor tilt, rolling, & drop state
+  // About -> Projects rolling & drop state
   let tiltAngle = 0;
   let rampS = 0;
   let rampSVel = 0;
   let rollAngleZ = 0;
   let projectsRevealSent = false;
+  let projectsRetractSent = false;
 
-  // Drop off tilted ramp into Projects resting floor
   let dropX = 0;
   let dropY = 0;
   let dropVX = 0;
@@ -522,6 +825,23 @@ export function createPendulum(root, options = {}) {
   let projFloorContactY = -18;
   let projRestCenterY = -17.12;
   let projBounced = false;
+
+  // Experience mechanical timeline state
+  let trackLeftX = -5.6;
+  let trackRightX = 5.6;
+  let trackLen = 11.2;
+  let expTrackWorldY = -22;
+  let trackAssembly = 0;
+  let trackRetract = 0;
+  let tunnelOpen = 0;
+  let handoffStartX = 4.5;
+  let handoffStartY = -17.12;
+  let handoffElapsed = 0;
+  let expBallX = -5.0;
+  let expBallZ = 0;
+  let expBallVel = 0;
+  let expExitFired = false;
+  let lastSnapshotKey = "";
 
   const reducedMotion =
     typeof window !== "undefined"
@@ -544,6 +864,22 @@ export function createPendulum(root, options = {}) {
     if (projectsRevealSent === val) return;
     projectsRevealSent = val;
     opts.onProjectsReveal?.(val);
+  };
+
+  const setProjectsRetract = (val) => {
+    if (projectsRetractSent === val) return;
+    projectsRetractSent = val;
+    opts.onProjectsRetract?.(val);
+  };
+
+  const setFloorVisualOpacity = (opacityFactor) => {
+    const f = clamp(opacityFactor, 0, 1);
+    floorSlabMat.opacity = 0.94 * f;
+    floorBeamMat.transparent = f < 0.999;
+    floorBeamMat.opacity = f;
+    floorHairlineMat.opacity = 0.14 * f;
+    crackDarkMat.opacity = 0.95 * f;
+    crackEdgeMat.opacity = 0.52 * f;
   };
 
   // ── World / Screen Coordinate Helpers ──────────────────────────────────────
@@ -569,18 +905,6 @@ export function createPendulum(root, options = {}) {
   };
 
   const getBallWorldRadius = () => ballRadius * (opts.tileScale || 1);
-
-  const updateFloorGeometryBounds = (m) => {
-    const r = getBallWorldRadius();
-    floorPivotX = -m.halfWorldW - 0.15;
-    // Extend ramp close to the right viewport edge so ball rolls clearly to the right side before dropping off
-    floorBeamLen = m.halfWorldW * 2 + 0.05;
-    floorSlab.scale.set(floorBeamLen, 1, 1);
-    floorBeam.scale.set(floorBeamLen, 1, 1);
-    floorHairline.scale.set(floorBeamLen, 1, 1);
-    // Resting target in Projects bottom-right margin inside screen without touching video/buttons
-    projRestX = m.halfWorldW - r * (width < 700 ? 1.08 : 1.18);
-  };
 
   const getDocY = (el) => {
     let top = 0;
@@ -613,6 +937,15 @@ export function createPendulum(root, options = {}) {
     return m.baseCamY + m.visibleH * 0.5 - docY * m.worldPerPx;
   };
 
+  /** Exact sticky-aware world Y of Experience track surface at current frame. */
+  const computeExpTrackWorldY = (m) => {
+    if (expTrackNode) {
+      const rect = expTrackNode.getBoundingClientRect();
+      return m.camY + m.visibleH * 0.5 - rect.top * m.worldPerPx;
+    }
+    return m.camY - m.visibleH * 0.28;
+  };
+
   const getAboutDocTop = () => {
     if (aboutSectionNode) return getDocY(aboutSectionNode);
     return heroRoot.offsetHeight || height;
@@ -623,7 +956,16 @@ export function createPendulum(root, options = {}) {
     return getAboutDocTop() + height;
   };
 
-  /** Scroll progress [0 -> 1] driving About floor tilt toward Projects. */
+  const getExpDocTop = () => {
+    if (expSectionNode) return getDocY(expSectionNode);
+    return getProjectsDocTop() + height;
+  };
+
+  const getExpScrollSpan = () => {
+    const h = expSectionNode?.offsetHeight || height * 2.4;
+    return Math.max(height * 0.8, h - height);
+  };
+
   const getAboutToProjectsProgress = (m) => {
     const aboutDocTop = getAboutDocTop();
     const projDocTop = getProjectsDocTop();
@@ -635,6 +977,122 @@ export function createPendulum(root, options = {}) {
       0,
       1
     );
+  };
+
+  const getProjectsToExpProgress = (m) => {
+    const projDocTop = getProjectsDocTop();
+    const expDocTop = getExpDocTop();
+    const span = Math.max(220, expDocTop - projDocTop);
+    const startScroll = projDocTop + span * 0.16;
+    return clamp(
+      (m.scrollY - startScroll) / Math.max(180, expDocTop - startScroll),
+      0,
+      1
+    );
+  };
+
+  const getExpScrollProgress = (m) => {
+    const expDocTop = getExpDocTop();
+    const span = getExpScrollSpan();
+    return clamp((m.scrollY - expDocTop) / span, 0, 1);
+  };
+
+  const updateFloorGeometryBounds = (m) => {
+    const r = getBallWorldRadius();
+    floorPivotX = -m.halfWorldW - 0.15;
+    floorBeamLen = m.halfWorldW * 2 + 0.05;
+    floorSlab.scale.set(floorBeamLen, 1, 1);
+    floorBeam.scale.set(floorBeamLen, 1, 1);
+    floorHairline.scale.set(floorBeamLen, 1, 1);
+    projRestX = m.halfWorldW - r * (width < 700 ? 1.08 : 1.18);
+
+    // Experience track horizontal coordinates scaled cleanly to active viewport aspect
+    const marginX = width < 700 ? 0.86 : 0.9;
+    trackLeftX = -m.halfWorldW * marginX;
+    trackRightX = m.halfWorldW * marginX;
+    trackLen = Math.max(2, trackRightX - trackLeftX);
+
+    const segW = trackLen / TRACK_SEGMENTS;
+    for (let i = 0; i < TRACK_SEGMENTS; i++) {
+      segUnits[i].unit.position.set(trackLeftX + i * segW, 0, 0);
+    }
+    intakeDriveGear.position.set(trackLeftX + 0.05, -0.22, 0.42);
+    expTunnelGroup.position.set(trackRightX + r * 0.18, r, 0);
+
+    // Dynamically adjust checkpoint X positions & hardware widths for any N
+    const count = checkpointBays.length;
+    const housingW = clamp(trackLen / Math.max(2.5, count * 1.75), 0.34, 0.72);
+    const plungerW = housingW * 0.76;
+    for (let i = 0; i < count; i++) {
+      const bay = checkpointBays[i];
+      bay.worldX = trackLeftX + bay.normFrac * trackLen;
+      bay.group.position.set(bay.worldX, 0, 0);
+      bay.housing.scale.set(housingW, 1, 1);
+      bay.plunger.scale.set(plungerW, 1, 1);
+    }
+  };
+
+  const applyTrackVisuals = () => {
+    const segW = trackLen / TRACK_SEGMENTS;
+    for (let i = 0; i < TRACK_SEGMENTS; i++) {
+      const seg = segUnits[i];
+      const assembleStart = i / TRACK_SEGMENTS;
+      const assembleLocal = clamp(
+        (trackAssembly - assembleStart) / (1.15 / TRACK_SEGMENTS),
+        0,
+        1
+      );
+      // Retract cleanly from left to right behind exiting ball
+      const retractStart = i / TRACK_SEGMENTS;
+      const retractLocal = clamp(
+        (trackRetract - retractStart) / (1.1 / TRACK_SEGMENTS),
+        0,
+        1
+      );
+      const sx = smoothstep(assembleLocal) * (1 - smoothstep(retractLocal));
+      seg.beamContainer.scale.set(Math.max(0.0001, segW * sx), 1, 1);
+      seg.unit.visible = sx > 0.01;
+      seg.scaleX = sx;
+    }
+
+    // Tunnel iris shutter opening
+    const open = smoothstep(clamp(tunnelOpen, 0, 1));
+    for (const bladeObj of irisBlades) {
+      const radial = ballRadius * (0.56 + open * 0.88);
+      bladeObj.blade.position.y = radial;
+      bladeObj.blade.rotation.z = open * 0.62;
+    }
+    tunnelCollarGear.rotation.z = -open * Math.PI * 1.4;
+  };
+
+  const emitExperienceSnapshot = (activeIndex, exiting) => {
+    const cpStates = checkpointBays.map((b) => b.state);
+    let screenX = width * 0.5;
+    if (activeIndex >= 0 && activeIndex < checkpointBays.length) {
+      tmpVec.set(checkpointBays[activeIndex].worldX, expTrackWorldY, 0).project(camera);
+      screenX = (tmpVec.x * 0.5 + 0.5) * width;
+    } else {
+      tmpVec.set(expBallX, expTrackWorldY, 0).project(camera);
+      screenX = (tmpVec.x * 0.5 + 0.5) * width;
+    }
+
+    if (expStickyNode) {
+      expStickyNode.style.setProperty("--cp-x", `${clamp(screenX, 24, width - 24).toFixed(1)}px`);
+    }
+
+    const ballProgress = clamp((expBallX - trackLeftX) / Math.max(0.1, trackLen), 0, 1);
+    const key = `${activeIndex}|${exiting ? 1 : 0}|${trackAssembly >= 0.98 ? 1 : 0}|${cpStates.join(",")}`;
+    if (key === lastSnapshotKey) return;
+    lastSnapshotKey = key;
+
+    opts.onExperienceUpdate?.({
+      activeIndex,
+      checkpointStates: cpStates,
+      activeTriggerScreenX: screenX,
+      trackAssembly,
+      exiting,
+      ballProgress,
+    });
   };
 
   const syncCameraToScroll = (m, shakeDx = 0, shakeDy = 0) => {
@@ -662,11 +1120,11 @@ export function createPendulum(root, options = {}) {
     return { centerX, centerY, topY, radiusPx };
   };
 
-  const placeBallAndCapAt = (wx, wy, rotZ) => {
+  const placeBallAndCapAt = (wx, wy, rotZ, wz = 0) => {
     const r = getBallWorldRadius();
-    ball.position.set(wx, wy, 0);
+    ball.position.set(wx, wy, wz);
     ball.rotation.set(0, 0, rotZ);
-    cap.position.set(wx - Math.sin(rotZ) * r, wy + Math.cos(rotZ) * r, 0);
+    cap.position.set(wx - Math.sin(rotZ) * r, wy + Math.cos(rotZ) * r, wz);
     cap.rotation.set(0, 0, rotZ);
   };
 
@@ -746,7 +1204,7 @@ export function createPendulum(root, options = {}) {
     }
   };
 
-  // ── Procedural Concrete Cracks (Stored in floorGroup local coords u = x - pivotX) ─
+  // ── Procedural Concrete Cracks ─────────────────────────────────────────────
   const seedCracks = (localOriginU) => {
     const segments = [];
     const numPrimary = 9 + Math.floor(Math.random() * 4);
@@ -826,7 +1284,7 @@ export function createPendulum(root, options = {}) {
     crackRevealTimer = CRACK_REVEAL_DURATION;
   };
 
-  // ── Dust & Concrete Debris Burst (in floorGroup local coords) ───────────────
+  // ── Dust & Concrete Debris Burst ───────────────────────────────────────────
   const seedImpactParticles = (localOriginU) => {
     for (let i = 0; i < DUST_COUNT; i++) {
       const theta = rng(0, Math.PI * 2);
@@ -944,24 +1402,16 @@ export function createPendulum(root, options = {}) {
     impactShadowMat.opacity = 0;
     floorGroup.visible = true;
     projFloorGroup.visible = false;
+    expTrackGroup.visible = false;
 
     impactTriggered = false;
     bouncedOnce = false;
     squashTimer = 0;
     shakeTimer = 0;
     setProjectsReveal(false);
+    setProjectsRetract(false);
 
     setState(STATE.FALLING);
-  };
-
-  const setFloorVisualOpacity = (opacityFactor) => {
-    const f = clamp(opacityFactor, 0, 1);
-    floorSlabMat.opacity = 0.94 * f;
-    floorBeamMat.transparent = f < 0.999;
-    floorBeamMat.opacity = f;
-    floorHairlineMat.opacity = 0.14 * f;
-    crackDarkMat.opacity = 0.95 * f;
-    crackEdgeMat.opacity = 0.52 * f;
   };
 
   const resetToAboutSettled = (m) => {
@@ -980,6 +1430,7 @@ export function createPendulum(root, options = {}) {
     floorGroup.rotation.set(0, 0, 0);
     floorGroup.visible = true;
     projFloorGroup.visible = false;
+    expTrackGroup.visible = false;
 
     fallX = floorPivotX + impactLocalU;
     fallY = floorRestCenterY;
@@ -989,14 +1440,72 @@ export function createPendulum(root, options = {}) {
     placeBallAndCapAt(fallX, fallY, 0);
 
     setProjectsReveal(false);
+    setProjectsRetract(false);
+    emitExperienceSnapshot(-1, false);
     setState(STATE.SETTLED);
     renderer.render(scene, camera);
     stopLoop();
   };
 
+  const resetToProjectsSettled = (m) => {
+    ensureLoopRunning();
+    const r = getBallWorldRadius();
+    updateFloorGeometryBounds(m);
+    projFloorContactY = computeProjectsFloorWorldY(m);
+    projRestCenterY = projFloorContactY + r;
+
+    expTrackGroup.visible = false;
+    trackAssembly = 0;
+    trackRetract = 0;
+    tunnelOpen = 0;
+    expExitFired = false;
+    expBallZ = 0;
+
+    projFloorGroup.position.set(projRestX, projFloorContactY, 0);
+    projFloorGroup.visible = true;
+    projShadow.position.set(0, 0.005, 0);
+    projShadow.scale.set(1.04, 1.04, 1);
+    projShadowMat.opacity = 0.44;
+    dropX = projRestX;
+    dropY = projRestCenterY;
+    placeBallAndCapAt(dropX, dropY, rollAngleZ, 0);
+
+    setProjectsRetract(false);
+    setProjectsReveal(true);
+    emitExperienceSnapshot(-1, false);
+    setState(STATE.PROJECTS_SETTLED);
+    renderer.render(scene, camera);
+    stopLoop();
+  };
+
+  const enterProjectsToExperience = (m) => {
+    ensureLoopRunning();
+    updateFloorGeometryBounds(m);
+    expTrackWorldY = computeExpTrackWorldY(m);
+    expTrackGroup.position.set(0, expTrackWorldY, 0);
+    expTrackGroup.visible = true;
+    handoffStartX = ball.position.x;
+    handoffStartY = ball.position.y;
+    handoffElapsed = 0;
+    trackRetract = 0;
+    tunnelOpen = 0;
+    expExitFired = false;
+    expBallZ = 0;
+    expBallX = handoffStartX;
+
+    for (const bay of checkpointBays) {
+      bay.state = CP_STATE.INACTIVE;
+      bay.depress = 0;
+      bay.riserExt = 0;
+    }
+    setProjectsRetract(true);
+    setState(STATE.PROJECTS_TO_EXPERIENCE);
+  };
+
   const resetToHero = () => {
     setState(STATE.SWINGING);
     setProjectsReveal(false);
+    setProjectsRetract(false);
     ensureLoopRunning();
 
     ball.scale.setScalar(opts.tileScale || 1);
@@ -1008,6 +1517,7 @@ export function createPendulum(root, options = {}) {
     floorGroup.visible = false;
     floorGroup.rotation.set(0, 0, 0);
     projFloorGroup.visible = false;
+    expTrackGroup.visible = false;
     dustPoints.visible = false;
     debrisMesh.visible = false;
     crackDarkGeo.setDrawRange(0, 0);
@@ -1022,6 +1532,12 @@ export function createPendulum(root, options = {}) {
     squashTimer = 0;
     tiltAngle = 0;
     rampSVel = 0;
+    trackAssembly = 0;
+    trackRetract = 0;
+    tunnelOpen = 0;
+    expBallZ = 0;
+    expExitFired = false;
+    lastSnapshotKey = "";
     velocity = -1.6;
     angle = -0.35;
   };
@@ -1132,11 +1648,11 @@ export function createPendulum(root, options = {}) {
     floorRestCenterY = floorContactWorldY + r;
     projFloorContactY = computeProjectsFloorWorldY(m);
     projRestCenterY = projFloorContactY + r;
+    expTrackWorldY = computeExpTrackWorldY(m);
 
     if (state !== STATE.SWINGING) {
       syncCameraToScroll(m);
 
-      // Re-anchor captured horizontal fraction cleanly without drifting off narrower screens
       const ndcX = capturedFracX * 2 - 1;
       const newFallX = clamp(
         ndcX * m.halfWorldW,
@@ -1158,6 +1674,7 @@ export function createPendulum(root, options = {}) {
       }
 
       floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
 
       if (state === STATE.SETTLED) {
         fallY = floorRestCenterY;
@@ -1172,6 +1689,21 @@ export function createPendulum(root, options = {}) {
         projFloorGroup.position.set(projRestX, projFloorContactY, 0);
         placeBallAndCapAt(dropX, dropY, rollAngleZ);
         renderer.render(scene, camera);
+      } else if (
+        state === STATE.EXPERIENCE_TIMELINE ||
+        state === STATE.EXPERIENCE_EXIT ||
+        state === STATE.EXPERIENCE_COMPLETE
+      ) {
+        applyTrackVisuals();
+        if (state === STATE.EXPERIENCE_TIMELINE && checkpointBays.length > 0) {
+          const u = getExpScrollProgress(m);
+          const count = checkpointBays.length;
+          const idx = Math.min(count - 1, Math.floor((u / 0.86) * count));
+          expBallX = checkpointBays[idx].worldX;
+          placeBallAndCapAt(expBallX, expTrackWorldY + r, rollAngleZ, 0);
+          emitExperienceSnapshot(idx, false);
+        }
+        renderer.render(scene, camera);
       }
     }
   };
@@ -1180,16 +1712,18 @@ export function createPendulum(root, options = {}) {
     const m = getWorldMetrics();
     const heroH = heroRoot.offsetHeight || height;
     const aboutDocTop = getAboutDocTop();
+    const projDocTop = getProjectsDocTop();
+    const projH = projectsSectionNode?.offsetHeight || height;
 
-    // 1. User returned all the way back to Hero top -> replay full pendulum sequence
+    // 1. User returned to top of Hero -> reset complete portfolio simulation
     if (state !== STATE.SWINGING && m.scrollY < heroH * 0.2) {
       resetToHero();
       return;
     }
 
-    // 2. If user is past About floor and ball is settled flat, start floor tilt + rolling
-    const progress = getAboutToProjectsProgress(m);
-    if (state === STATE.SETTLED && progress > 0.015) {
+    // 2. About settled -> start floor tilt & ball rolling into Projects
+    const aboutProjProg = getAboutToProjectsProgress(m);
+    if (state === STATE.SETTLED && aboutProjProg > 0.015) {
       rampS = impactLocalU;
       rampSVel = 0;
       rollAngleZ = ball.rotation.z;
@@ -1198,26 +1732,81 @@ export function createPendulum(root, options = {}) {
       ensureLoopRunning();
     }
 
-    // 3. If user scrolled back up from Projects to flat About view, restore flat About landing
+    // 3. Return from Projects or Experience back to flat About
     if (
-      (state === STATE.DROPPING_TO_PROJECTS || state === STATE.PROJECTS_SETTLED) &&
+      (state === STATE.DROPPING_TO_PROJECTS ||
+        state === STATE.PROJECTS_SETTLED ||
+        state === STATE.PROJECTS_TO_EXPERIENCE ||
+        state === STATE.EXPERIENCE_TIMELINE ||
+        state === STATE.EXPERIENCE_EXIT ||
+        state === STATE.EXPERIENCE_COMPLETE) &&
       m.scrollY <= aboutDocTop + 40
     ) {
       resetToAboutSettled(m);
       return;
     }
 
-    // 4. Fallback: if user scrubbed scrollbar directly into Projects, reveal panel cleanly
+    // 4. Projects -> Experience forward entry
+    const projExpProg = getProjectsToExpProgress(m);
+    if (
+      (state === STATE.PROJECTS_SETTLED || state === STATE.DROPPING_TO_PROJECTS) &&
+      projExpProg > 0.03
+    ) {
+      enterProjectsToExperience(m);
+      return;
+    }
+
+    // 5. Return upward from Experience back into Projects showcase
+    if (
+      (state === STATE.PROJECTS_TO_EXPERIENCE ||
+        state === STATE.EXPERIENCE_TIMELINE ||
+        state === STATE.EXPERIENCE_EXIT ||
+        state === STATE.EXPERIENCE_COMPLETE) &&
+      m.scrollY <= projDocTop + projH * 0.12
+    ) {
+      resetToProjectsSettled(m);
+      return;
+    }
+
+    // 6. Scroll progression inside Experience timeline (wake rAF when target moves OR returning from tunnel!)
+    const expU = getExpScrollProgress(m);
+    if (state === STATE.EXPERIENCE_TIMELINE) {
+      expTrackWorldY = computeExpTrackWorldY(m);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
+      if (expU >= 0.86) {
+        setState(STATE.EXPERIENCE_EXIT);
+      }
+      ensureLoopRunning();
+    } else if (
+      (state === STATE.EXPERIENCE_EXIT || state === STATE.EXPERIENCE_COMPLETE) &&
+      expU < 0.84
+    ) {
+      // Smoothly bring ball back out of exit tunnel onto rail when user scrolls up
+      expExitFired = false;
+      expBallZ = 0;
+      trackRetract = 0;
+      trackAssembly = 1;
+      tunnelOpen = 0;
+      const r = getBallWorldRadius();
+      expTrackWorldY = computeExpTrackWorldY(m);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
+      expTrackGroup.visible = true;
+      expBallX = Math.min(expBallX, trackRightX - r * 1.1);
+      expBallVel = -4;
+      setState(STATE.EXPERIENCE_TIMELINE);
+      ensureLoopRunning();
+    }
+
     if (
       (state === STATE.TILTING_ROLL ||
         state === STATE.DROPPING_TO_PROJECTS ||
         state === STATE.PROJECTS_SETTLED) &&
-      progress >= 0.85
+      aboutProjProg >= 0.85
     ) {
       setProjectsReveal(true);
     }
 
-    // 5. While static (SETTLED or PROJECTS_SETTLED), render cleanly on demand with scroll
+    // Render static resting views cleanly on scroll without spinning idle rAF
     if (state === STATE.SETTLED || state === STATE.PROJECTS_SETTLED) {
       syncCameraToScroll(m);
       if (state === STATE.SETTLED) {
@@ -1227,12 +1816,17 @@ export function createPendulum(root, options = {}) {
         fallY = floorContactWorldY + getBallWorldRadius();
         placeBallAndCapAt(fallX, fallY, rollAngleZ);
       } else {
-        setFloorVisualOpacity(1 - clamp((progress - 0.86) / 0.14, 0, 1));
+        setFloorVisualOpacity(1 - clamp((aboutProjProg - 0.86) / 0.14, 0, 1));
         projFloorContactY = computeProjectsFloorWorldY(m);
         projFloorGroup.position.y = projFloorContactY;
         dropY = projFloorContactY + getBallWorldRadius();
         placeBallAndCapAt(projRestX, dropY, rollAngleZ);
       }
+      renderer.render(scene, camera);
+    } else if (state === STATE.EXPERIENCE_COMPLETE) {
+      syncCameraToScroll(m);
+      expTrackWorldY = computeExpTrackWorldY(m);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
       renderer.render(scene, camera);
     }
   };
@@ -1294,7 +1888,6 @@ export function createPendulum(root, options = {}) {
       }
     }
 
-    // Broken Hero cord recoils independently until settled into Projects
     if (
       state === STATE.FALLING ||
       state === STATE.IMPACT ||
@@ -1502,7 +2095,6 @@ export function createPendulum(root, options = {}) {
         if (sectionsWrapper) sectionsWrapper.style.transform = "";
         syncCameraToScroll(m, 0, 0);
 
-        // If user already kept scrolling down toward Projects during fall, proceed straight to roll
         if (getAboutToProjectsProgress(m) > 0.015) {
           rampS = impactLocalU;
           rampSVel = 0;
@@ -1516,26 +2108,23 @@ export function createPendulum(root, options = {}) {
       }
     }
 
-    // ── About -> Projects Stage 1 & 2: Clockwise Floor Tilt & Pure Rolling Physics ─
     if (state === STATE.TILTING_ROLL) {
       syncCameraToScroll(m);
 
       const p = getAboutToProjectsProgress(m);
-      const maxSlope = width < 700 ? Math.min(opts.floorMaxTilt, 0.25) : opts.floorMaxTilt;
+      const maxSlope =
+        width < 700 ? Math.min(opts.floorMaxTilt, 0.25) : opts.floorMaxTilt;
       const targetTilt = maxSlope * smoothstep(p);
       tiltAngle = reducedMotion
         ? targetTilt
         : THREE.MathUtils.lerp(tiltAngle, targetTilt, clamp(dt * 9.5, 0, 1));
 
-      // Tilt entire mechanical concrete platform & attached cracks clockwise around left hinge
       floorGroup.rotation.set(0, 0, -tiltAngle);
 
       if (tiltAngle > 0.008) {
-        // Solid sphere rolling without slipping on incline: a = (5/7) g sin(alpha)
         const aRoll = (5 / 7) * opts.rollGravity * Math.sin(tiltAngle);
         rampSVel = clamp(rampSVel + aRoll * dt, 0, 18);
       } else {
-        // Floor flattened back to horizontal (user scrolled up): rolling brakes gently
         rampSVel *= Math.exp(-dt * 5);
         if (Math.abs(rampSVel) < 0.025 && p <= 0.01) {
           rampSVel = 0;
@@ -1556,26 +2145,21 @@ export function createPendulum(root, options = {}) {
       rampS += rampSVel * dt;
       const ds = rampS - prevS;
 
-      // Exact geometric sphere-on-ramp surface contact: P = pivot + s*tangent + r*normal
       const cosT = Math.cos(tiltAngle);
       const sinT = Math.sin(tiltAngle);
       const wx = floorPivotX + rampS * cosT + r * sinT;
       const wy = floorContactWorldY - rampS * sinT + r * cosT;
 
-      // True non-slip angular rotation around +Z (rolling right rotates clockwise)
       rollAngleZ -= ds / r;
       placeBallAndCapAt(wx, wy, rollAngleZ);
 
-      // Contact shadow rolls underneath sphere along ramp surface
       impactShadow.position.set(rampS, 0.004, 0);
       impactShadowMat.opacity = 0.42;
 
-      // Stage 3: Slide Projects 16:9 showcase in from left -> right as ball nears right side
       if (!projectsRevealSent && (rampS >= floorBeamLen * 0.68 || p >= 0.85)) {
         setProjectsReveal(true);
       }
 
-      // Transition cleanly off right lip of ramp toward bottom-right Projects landing
       const rampExitS = floorBeamLen - r * 0.42;
       if (rampS >= rampExitS && tiltAngle > 0.04) {
         dropX = wx;
@@ -1593,7 +2177,6 @@ export function createPendulum(root, options = {}) {
       }
     }
 
-    // ── Stage 3 & 4: Continuous Freefall from Ramp Lip to Bottom-Right Projects Floor ─
     if (state === STATE.DROPPING_TO_PROJECTS) {
       syncCameraToScroll(m);
       updateFloorGeometryBounds(m);
@@ -1601,19 +2184,17 @@ export function createPendulum(root, options = {}) {
       projRestCenterY = projFloorContactY + r;
       projFloorGroup.position.set(projRestX, projFloorContactY, 0);
 
-      // Keep platform steady at target tilt while About scrolls upward out of view
       const p = getAboutToProjectsProgress(m);
-      const maxSlope = width < 700 ? Math.min(opts.floorMaxTilt, 0.25) : opts.floorMaxTilt;
+      const maxSlope =
+        width < 700 ? Math.min(opts.floorMaxTilt, 0.25) : opts.floorMaxTilt;
       const targetTilt = maxSlope * smoothstep(p);
       tiltAngle = THREE.MathUtils.lerp(tiltAngle, targetTilt, clamp(dt * 8, 0, 1));
       floorContactWorldY = computeFloorWorldY(m);
       floorGroup.position.set(floorPivotX, floorContactWorldY, 0);
       floorGroup.rotation.set(0, 0, -tiltAngle);
       impactShadowMat.opacity = Math.max(0, impactShadowMat.opacity - dt * 2.5);
-      // Smoothly fade overhanging tilted ramp & cracks out as scroll reaches Projects header
       setFloorVisualOpacity(1 - clamp((p - 0.86) / 0.14, 0, 1));
 
-      // Smoothly guide dropX toward right resting lane so ball stays cleanly in bounds on all viewports
       dropVX += (projRestX - dropX) * 18 * dt;
       dropVX *= Math.exp(-dt * 5.2);
       dropX = clamp(dropX + dropVX * dt, -m.halfWorldW + r, m.halfWorldW - r * 0.9);
@@ -1623,7 +2204,6 @@ export function createPendulum(root, options = {}) {
       rollAngleZ += dropSpinVel * dt;
       dropSpinVel *= Math.exp(-dt * 2.2);
 
-      // Ground contact shadow on Projects pad grows smoothly as ball approaches
       const distProj = Math.max(0, dropY - projRestCenterY);
       const pProx = clamp(1 - distProj / 5.5, 0, 1);
       projShadowMat.opacity = 0.08 + pProx * 0.36;
@@ -1643,7 +2223,8 @@ export function createPendulum(root, options = {}) {
         }
       }
 
-      // Snap gently to stationary bottom-right resting point once bounce finishes
+      placeBallAndCapAt(dropX, dropY, rollAngleZ);
+
       if (
         dropVY === 0 &&
         dropY <= projRestCenterY &&
@@ -1656,13 +2237,280 @@ export function createPendulum(root, options = {}) {
         projShadow.scale.set(1.04, 1.04, 1);
         projShadowMat.opacity = 0.44;
         placeBallAndCapAt(dropX, dropY, rollAngleZ);
-        setState(STATE.PROJECTS_SETTLED);
+
+        // If user already scrolled straight toward Experience, enter smoothly without stalling
+        if (getProjectsToExpProgress(m) > 0.03) {
+          enterProjectsToExperience(m);
+        } else {
+          setState(STATE.PROJECTS_SETTLED);
+          renderer.render(scene, camera);
+          stopLoop();
+          return;
+        }
+      }
+    }
+
+    // ── Projects -> Experience Transfer: Retract Showcase + Assemble Rail + Roll On ─
+    if (state === STATE.PROJECTS_TO_EXPERIENCE) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      expTrackWorldY = computeExpTrackWorldY(m);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
+      expTrackGroup.visible = true;
+      floorGroup.visible = false;
+
+      handoffElapsed += dt;
+      const eEnter = getProjectsToExpProgress(m);
+      // Merge scroll-coupled handoff with smooth time completion if user jumped rapidly
+      const timedAlpha = clamp(handoffElapsed / 0.42, 0, 1);
+      const rawTransfer =
+        eEnter >= 0.88 ? Math.max(eEnter, timedAlpha) : eEnter;
+      const transferT = smoothstep(clamp((rawTransfer - 0.08) / 0.78, 0, 1));
+
+      trackAssembly = clamp((Math.max(eEnter, timedAlpha * 0.95) - 0.08) / 0.72, 0, 1);
+      trackRetract = 0;
+      tunnelOpen = 0;
+      applyTrackVisuals();
+
+      // Spin assembly drive gears smoothly as track sections extend left -> right
+      intakeDriveGear.rotation.z = -trackAssembly * Math.PI * 3.0;
+      for (let i = 0; i < TRACK_SEGMENTS; i++) {
+        segUnits[i].gear.rotation.z = -segUnits[i].scaleX * Math.PI * 2.2;
+      }
+
+      // Guide exact same sphere cleanly from behind retracting showcase down onto left rail entrance
+      const intakeX = trackLeftX + r * 0.45;
+      const intakeY = expTrackWorldY + r;
+      const prevBx = expBallX;
+      const bx = THREE.MathUtils.lerp(handoffStartX, intakeX, transferT);
+      const by =
+        THREE.MathUtils.lerp(handoffStartY, intakeY, transferT) -
+        Math.sin(transferT * Math.PI) * 0.35;
+      const dbx = bx - prevBx;
+      expBallX = bx;
+      rollAngleZ -= dbx / r;
+      placeBallAndCapAt(bx, by, rollAngleZ, 0);
+
+      projShadowMat.opacity = Math.max(0, 0.44 * (1 - transferT * 2.5));
+      if (projShadowMat.opacity <= 0.01) projFloorGroup.visible = false;
+
+      trackShadow.position.set(clamp(bx, trackLeftX, trackRightX), 0.005, 0);
+      trackShadowMat.opacity = clamp(transferT * 0.42, 0, 0.42);
+
+      emitExperienceSnapshot(-1, false);
+
+      if (transferT >= 0.995 && trackAssembly >= 0.98) {
+        trackAssembly = 1;
+        applyTrackVisuals();
+        expBallX = intakeX;
+        expBallZ = 0;
+        expBallVel = 3.2; // crisp entry roll rightwards onto checkpoint 0
+        setState(STATE.EXPERIENCE_TIMELINE);
+      }
+    }
+
+    // ── Experience Timeline: Scroll-Driven Heavy Rolling Across Checkpoints ──────
+    if (state === STATE.EXPERIENCE_TIMELINE) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      expTrackWorldY = computeExpTrackWorldY(m);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
+      expTrackGroup.visible = true;
+      projFloorGroup.visible = false;
+      floorGroup.visible = false;
+
+      trackAssembly = 1;
+      trackRetract = 0;
+      tunnelOpen = Math.max(0, tunnelOpen - dt * 4);
+      expBallZ = THREE.MathUtils.lerp(expBallZ, 0, clamp(dt * 12, 0, 1));
+      applyTrackVisuals();
+
+      const u = getExpScrollProgress(m);
+      const count = checkpointBays.length;
+
+      if (u >= 0.86) {
+        setState(STATE.EXPERIENCE_EXIT);
+      } else if (count > 0) {
+        const targetIdx = Math.min(count - 1, Math.floor((u / 0.86) * count));
+        const targetBay = checkpointBays[targetIdx];
+        const targetX = targetBay.worldX;
+
+        const diff = targetX - expBallX;
+        const dist = Math.abs(diff);
+
+        let isMoving = false;
+        if (dist > opts.checkpointStopDist || Math.abs(expBallVel) > 0.16) {
+          isMoving = true;
+          const dir = Math.sign(diff);
+          const brakeSpeed = Math.sqrt(2 * opts.trackDeceleration * dist);
+          const desiredSpeed = Math.min(opts.trackMaxSpeed, brakeSpeed);
+          const targetVel = dir * desiredSpeed;
+          const accel =
+            Math.abs(targetVel) > Math.abs(expBallVel)
+              ? opts.trackAcceleration
+              : opts.trackDeceleration;
+          const dv = targetVel - expBallVel;
+          expBallVel += clamp(dv, -accel * dt, accel * dt);
+          if (dist < opts.checkpointStopDist * 2.5) {
+            expBallVel *= Math.exp(-opts.trackFriction * dt * 0.5);
+          }
+          const nextX = expBallX + expBallVel * dt;
+          const dx = nextX - expBallX;
+          expBallX = nextX;
+          rollAngleZ -= dx / r;
+
+          // Coupling track rollers & splice gears directly to rolling ball displacement
+          for (const seg of segUnits) {
+            seg.gear.rotation.z -= (dx / r) * 0.65;
+            seg.roller.rotation.z -= (dx / r) * 1.1;
+          }
+          intakeDriveGear.rotation.z -= (dx / r) * 0.45;
+        } else {
+          expBallX = targetX;
+          expBallVel = 0;
+        }
+
+        placeBallAndCapAt(expBallX, expTrackWorldY + r, rollAngleZ, expBallZ);
+        trackShadow.position.set(expBallX, 0.005, 0);
+        trackShadowMat.opacity = 0.42;
+
+        // Update each checkpoint's physical plunger, drive gear, riser collar & indicator state
+        let activeCpIndex = -1;
+        let bayAnimActive = false;
+        const approachRange = Math.max(0.55, (trackLen / Math.max(2, count)) * 0.52);
+
+        for (let i = 0; i < count; i++) {
+          const bay = checkpointBays[i];
+          const cpDist = Math.abs(expBallX - bay.worldX);
+          let nextCpState = CP_STATE.INACTIVE;
+
+          if (i === targetIdx) {
+            if (cpDist <= opts.checkpointStopDist * 1.35 && Math.abs(expBallVel) <= 0.25) {
+              nextCpState = CP_STATE.ACTIVE;
+              activeCpIndex = i;
+            } else if (cpDist <= approachRange || expBallX < bay.worldX) {
+              nextCpState = CP_STATE.APPROACHING;
+            }
+          } else if (i < targetIdx || expBallX > bay.worldX + opts.checkpointStopDist * 2) {
+            nextCpState = CP_STATE.COMPLETED;
+          }
+
+          bay.state = nextCpState;
+
+          // Physical plunger & indicator animation targets per state
+          let targetDepress = 0;
+          let targetRiser = 0;
+          if (nextCpState === CP_STATE.ACTIVE) {
+            targetDepress = 1;
+            targetRiser = 1;
+            bay.indMat.color.setHex(0xe8e2d6);
+          } else if (nextCpState === CP_STATE.APPROACHING) {
+            targetDepress = 0.35;
+            targetRiser = 0.25;
+            bay.indMat.color.setHex(0x8d8476);
+          } else if (nextCpState === CP_STATE.COMPLETED) {
+            targetDepress = 0.28;
+            targetRiser = 0;
+            bay.indMat.color.setHex(0x635d55);
+          } else {
+            bay.indMat.color.setHex(0x2c2925);
+          }
+
+          const dDiff = Math.abs(bay.depress - targetDepress);
+          const rDiff = Math.abs(bay.riserExt - targetRiser);
+          if (dDiff > 0.003 || rDiff > 0.003) bayAnimActive = true;
+
+          bay.depress = THREE.MathUtils.lerp(bay.depress, targetDepress, clamp(dt * 14, 0, 1));
+          bay.riserExt = THREE.MathUtils.lerp(bay.riserExt, targetRiser, clamp(dt * 12, 0, 1));
+          bay.plunger.position.y = 0.035 - bay.depress * 0.04;
+          bay.riser.scale.y = Math.max(0.01, bay.riserExt);
+          bay.riser.position.y = 0.02 + bay.riserExt * 0.21;
+
+          if (nextCpState === CP_STATE.APPROACHING || dDiff > 0.02) {
+            bay.gearRot -= dt * 4.5;
+            bay.gear.rotation.z = bay.gearRot;
+            bayAnimActive = true;
+          }
+        }
+
+        emitExperienceSnapshot(activeCpIndex, false);
+
+        // Idle optimization: stop continuous rAF loop cleanly while visitor reads active checkpoint
+        if (!isMoving && !bayAnimActive && tunnelOpen < 0.01 && Math.abs(expBallZ) < 0.005) {
+          renderer.render(scene, camera);
+          stopLoop();
+          return;
+        }
+      }
+    }
+
+    // ── Experience Section Exit: Panel Retracts, Tunnel Opens, Ball Enters, Track Retracts ─
+    if (state === STATE.EXPERIENCE_EXIT) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      expTrackWorldY = computeExpTrackWorldY(m);
+      expTrackGroup.position.set(0, expTrackWorldY, 0);
+      expTrackGroup.visible = true;
+
+      // Release all checkpoint triggers smoothly as panel retracts
+      for (const bay of checkpointBays) {
+        bay.state = CP_STATE.COMPLETED;
+        bay.depress = THREE.MathUtils.lerp(bay.depress, 0, clamp(dt * 14, 0, 1));
+        bay.riserExt = THREE.MathUtils.lerp(bay.riserExt, 0, clamp(dt * 14, 0, 1));
+        bay.plunger.position.y = 0.035 - bay.depress * 0.04;
+        bay.riser.scale.y = Math.max(0.01, bay.riserExt);
+        bay.indMat.color.setHex(0x635d55);
+      }
+      emitExperienceSnapshot(-1, true);
+
+      // Step 1: Circular industrial iris shutter rotates open
+      tunnelOpen = clamp(tunnelOpen + dt * 3.8, 0, 1);
+
+      // Step 2: Ball accelerates strongly rightwards into the circular tunnel bore
+      const tunnelEntranceX = trackRightX - r * 0.25;
+      const tunnelDeepX = trackRightX + r * 2.15;
+
+      expBallVel = clamp(expBallVel + opts.trackAcceleration * 1.15 * dt, 2.5, 13.5);
+      const prevX = expBallX;
+      expBallX = Math.min(tunnelDeepX, expBallX + expBallVel * dt);
+      const dx = expBallX - prevX;
+      rollAngleZ -= dx / r;
+
+      // Once ball passes tunnel mouth, guide Z along angled tunnel axis (-0.46 rad) so 3D cylinder sleeve naturally occludes it
+      if (expBallX > tunnelEntranceX) {
+        const insideDist = expBallX - tunnelEntranceX;
+        expBallZ = -insideDist * Math.tan(0.46) * 1.15;
+      } else {
+        expBallZ = 0;
+      }
+
+      for (const seg of segUnits) {
+        seg.gear.rotation.z -= (dx / r) * 0.8;
+        seg.roller.rotation.z -= (dx / r) * 1.2;
+      }
+
+      // Step 3: Track begins retracting segment-by-segment right behind the ball!
+      if (expBallX >= tunnelEntranceX + r * 0.5) {
+        trackRetract = clamp(trackRetract + dt * 2.1, 0, 1);
+      }
+
+      applyTrackVisuals();
+      placeBallAndCapAt(expBallX, expTrackWorldY + r, rollAngleZ, expBallZ);
+      trackShadow.position.set(clamp(expBallX, trackLeftX, trackRightX), 0.005, expBallZ);
+      trackShadowMat.opacity = Math.max(0, 0.42 * (1 - clamp((expBallX - tunnelEntranceX) / 1.5, 0, 1)));
+
+      if (expBallX >= tunnelDeepX - 0.05 && trackRetract >= 0.99) {
+        trackRetract = 1;
+        applyTrackVisuals();
+        if (!expExitFired) {
+          expExitFired = true;
+          opts.onExperienceExit?.();
+        }
+        setState(STATE.EXPERIENCE_COMPLETE);
         renderer.render(scene, camera);
         stopLoop();
         return;
       }
-
-      placeBallAndCapAt(dropX, dropY, rollAngleZ);
     }
 
     renderer.render(scene, camera);
@@ -1680,6 +2528,20 @@ export function createPendulum(root, options = {}) {
   return {
     getState() {
       return state;
+    },
+    goToExperience(index) {
+      const count = checkpointBays.length;
+      if (count <= 0) return;
+      const targetIdx = clamp(index | 0, 0, count - 1);
+      const expDocTop = getExpDocTop();
+      const span = getExpScrollSpan();
+      const bandFrac = ((targetIdx + 0.45) * 0.86) / count;
+      const targetScrollY = expDocTop + bandFrac * span;
+      window.scrollTo({
+        top: targetScrollY,
+        behavior: reducedMotion ? "auto" : "smooth",
+      });
+      ensureLoopRunning();
     },
     update(next = {}) {
       Object.assign(opts, next);
@@ -1705,7 +2567,18 @@ export function createPendulum(root, options = {}) {
       if (next.wipe !== undefined) {
         heroRoot.classList.toggle("wipe-on", !!next.wipe);
       }
-      if (state === STATE.SETTLED || state === STATE.PROJECTS_SETTLED) {
+      if (
+        next.experiencesCount !== undefined &&
+        Math.max(1, next.experiencesCount | 0) !== checkpointBays.length
+      ) {
+        rebuildCheckpoints(next.experiencesCount);
+        updateFloorGeometryBounds(getWorldMetrics());
+      }
+      if (
+        state === STATE.SETTLED ||
+        state === STATE.PROJECTS_SETTLED ||
+        state === STATE.EXPERIENCE_COMPLETE
+      ) {
         renderer.render(scene, camera);
       }
     },
@@ -1723,6 +2596,8 @@ export function createPendulum(root, options = {}) {
       canvas.removeEventListener("lostpointercapture", endDrag);
 
       if (sectionsWrapper) sectionsWrapper.style.transform = "";
+
+      clearDynamicCheckpoints();
 
       ballGeometry.dispose();
       ballMaterial.dispose();
@@ -1756,6 +2631,33 @@ export function createPendulum(root, options = {}) {
       projPadMat.dispose();
       projShadowGeo.dispose();
       projShadowMat.dispose();
+
+      // Dispose Experience mechanical track & tunnel geometries/materials
+      steelRailMat.dispose();
+      steelDarkMat.dispose();
+      steelTrimMat.dispose();
+      gearMat.dispose();
+      segRailGeo.dispose();
+      segBeamGeo.dispose();
+      segHairGeo.dispose();
+      jointBracketGeo.dispose();
+      jointRollerGeo.dispose();
+      sharedGearGeo.dispose();
+      largeGearGeo.dispose();
+      trackShadowGeo.dispose();
+      trackShadowMat.dispose();
+      cpHousingGeo.dispose();
+      cpPlungerGeo.dispose();
+      cpRiserGeo.dispose();
+      cpIndGeo.dispose();
+      tunnelFlangeGeo.dispose();
+      tunnelSleeveGeo.dispose();
+      tunnelVoidGeo.dispose();
+      tunnelVoidMat.dispose();
+      tunnelBackGeo.dispose();
+      tunnelBackMat.dispose();
+      irisBladeGeo.dispose();
+
       renderer.dispose();
       scene.clear();
     },

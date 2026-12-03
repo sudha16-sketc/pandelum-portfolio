@@ -21,7 +21,7 @@ a {
   text-decoration: none;
 }
 
-/* Single continuous physical backdrop spanning Hero (#111111) -> About (#151412) -> Projects (#121110) */
+/* Single continuous physical backdrop spanning Hero -> About -> Projects -> Experience -> Dock */
 .page {
   position: relative;
   background: linear-gradient(
@@ -31,12 +31,13 @@ a {
     #151412 115svh,
     #151412 190svh,
     #11100f 225svh,
-    #11100f 100%
+    #0e0e0d 305svh,
+    #0e0e0d 100%
   );
   min-height: 100vh;
 }
 
-/* Single shared viewport Three.js canvas (renders same ball seamlessly across Hero, About, & Projects) */
+/* Single shared viewport Three.js canvas (renders original 3D sphere seamlessly across all sections) */
 .shared-stage-canvas {
   position: fixed;
   inset: 0;
@@ -134,7 +135,6 @@ a {
   box-sizing: border-box;
 }
 
-/* Question: visible on the left of the cord [0% to cord] */
 .pendulum-question {
   color: var(--ink);
   clip-path: polygon(
@@ -151,7 +151,6 @@ a {
   );
 }
 
-/* Answer: visible on the right of the cord [cord to 100%] */
 .pendulum-answer {
   color: var(--paper);
   clip-path: polygon(
@@ -254,7 +253,6 @@ a {
   max-width: 44ch;
 }
 
-/* Coordinate reference anchor (visible floor beam + hairline render in Three.js so they tilt smoothly) */
 .about-floor {
   position: absolute;
   left: 0;
@@ -303,6 +301,12 @@ a {
   margin-bottom: clamp(24px, 3.5vh, 40px);
   border-bottom: 1px solid rgba(245, 242, 234, 0.1);
   padding-bottom: 18px;
+  transition: transform 0.65s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease;
+}
+
+.projects-header.is-retracted-right {
+  transform: translate3d(28%, 0, 0);
+  opacity: 0.18;
 }
 
 .projects-kicker {
@@ -337,12 +341,17 @@ a {
   transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease;
 }
 
-.projects-next-btn:hover,
-.projects-next-btn:focus-visible {
+.projects-next-btn:hover:not(:disabled),
+.projects-next-btn:focus-visible:not(:disabled) {
   background: #f5f2ea;
   color: #111111;
   border-color: #f5f2ea;
   outline: none;
+}
+
+.projects-next-btn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
 }
 
 .projects-carousel-viewport {
@@ -351,7 +360,6 @@ a {
   width: 100%;
 }
 
-/* Main project block starts offscreen left and slides left->right cleanly upon Projects reveal */
 .projects-stage {
   width: min(860px, 100%);
   transform: translate3d(-104%, 0, 0);
@@ -362,6 +370,13 @@ a {
 .projects-stage.is-revealed {
   transform: translate3d(0, 0, 0);
   opacity: 1;
+}
+
+/* Retracts cleanly towards RIGHT when transitioning from Projects into Experience */
+.projects-stage.is-revealed.is-retracted-right {
+  transform: translate3d(108%, 0, 0);
+  opacity: 0;
+  transition: transform 0.72s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.45s ease;
 }
 
 .projects-stage.is-revealed.is-exiting {
@@ -390,6 +405,12 @@ a {
   margin-bottom: 18px;
 }
 
+.project-meta-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
 .project-title {
   margin: 0 0 4px;
   font-family: var(--font-anton), system-ui, sans-serif;
@@ -414,7 +435,29 @@ a {
   color: #9b958c;
 }
 
-/* Exact 16:9 Demonstration Frame — sharp engineering borders, zero cartoon rounding or glow */
+.project-description.is-placeholder {
+  color: #6b665f;
+  font-style: italic;
+}
+
+.project-tech-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.project-tech-tag {
+  border: 1px solid rgba(245, 242, 234, 0.16);
+  padding: 4px 9px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b7b0a6;
+}
+
 .project-media-frame {
   position: relative;
   width: 100%;
@@ -530,7 +573,6 @@ a {
   cursor: not-allowed;
 }
 
-/* Invisible DOM coordinate anchor where the rolled 3D ball rests at the bottom-right margin */
 .projects-floor {
   position: absolute;
   left: 0;
@@ -544,7 +586,7 @@ a {
 @media (max-width: 900px) {
   .project-meta {
     grid-template-columns: 1fr;
-    gap: 8px;
+    gap: 10px;
   }
 }
 
@@ -571,18 +613,555 @@ a {
   }
 }
 
+/* ─── Experience — Industrial Mechanical Timeline ────────────────────────────── */
+
+/* Outer scroll height scales dynamically with --exp-steps (number of entries in experiences.ts) */
+.experience-section {
+  position: relative;
+  height: calc(100svh + var(--exp-steps, 3) * 68svh);
+  background: transparent;
+  pointer-events: auto;
+}
+
+.experience-sticky {
+  --cp-x: 50%;
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  overflow: hidden;
+  padding: clamp(22px, 4vh, 46px) clamp(24px, 6vw, 80px) clamp(18px, 3vh, 28px);
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+}
+
+.experience-inner {
+  position: relative;
+  z-index: 4;
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.experience-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 14px;
+  margin-bottom: clamp(14px, 2.5vh, 26px);
+  border-bottom: 1px solid rgba(245, 242, 234, 0.11);
+}
+
+.experience-kicker {
+  margin: 0 0 6px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #77726b;
+}
+
+.experience-section-title {
+  margin: 0;
+  font-family: var(--font-anton), system-ui, sans-serif;
+  font-size: clamp(30px, 4.2vw, 56px);
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #f5f2ea;
+}
+
+.experience-controls {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.experience-progress-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.experience-dot {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+  background: #171614;
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  color: #6b665f;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.experience-dot.state-approaching {
+  border-color: rgba(232, 226, 214, 0.55);
+  color: #c2bbb0;
+}
+
+.experience-dot.state-active {
+  background: #e8e2d6;
+  border-color: #e8e2d6;
+  color: #111111;
+}
+
+.experience-dot.state-completed {
+  background: #24221f;
+  border-color: rgba(245, 242, 234, 0.3);
+  color: #a8a196;
+}
+
+.experience-nav-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.experience-nav-btn {
+  appearance: none;
+  background: transparent;
+  color: #f5f2ea;
+  border: 1px solid rgba(245, 242, 234, 0.28);
+  padding: 9px 14px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.experience-nav-btn:hover:not(:disabled),
+.experience-nav-btn:focus-visible:not(:disabled) {
+  background: #f5f2ea;
+  color: #111111;
+  border-color: #f5f2ea;
+  outline: none;
+}
+
+.experience-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Rising Brushed Steel Information Panel */
+.experience-panel-stage {
+  position: relative;
+  z-index: 4;
+  max-width: 780px;
+}
+
+.experience-panel {
+  position: relative;
+  background: rgba(20, 19, 17, 0.94);
+  border: 1px solid rgba(245, 242, 234, 0.22);
+  border-bottom: 2px solid #726c63;
+  padding: clamp(18px, 2.8vh, 28px) clamp(18px, 2.8vw, 30px);
+  max-height: clamp(280px, 50svh, 430px);
+  overflow-y: auto;
+  transform: translate3d(0, 44px, 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.38s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease;
+}
+
+.experience-panel.is-raised {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.experience-panel-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 20px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(245, 242, 234, 0.1);
+}
+
+.experience-company-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.experience-company {
+  margin: 0;
+  font-family: var(--font-anton), system-ui, sans-serif;
+  font-size: clamp(24px, 3vw, 38px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #f5f2ea;
+}
+
+.experience-type-badge {
+  border: 1px solid rgba(245, 242, 234, 0.2);
+  padding: 4px 8px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a8a196;
+}
+
+.experience-company-link {
+  font: 600 13px/1 system-ui, sans-serif;
+  color: #e8e2d6;
+  border: 1px solid rgba(245, 242, 234, 0.25);
+  padding: 4px 7px;
+}
+
+.experience-role {
+  margin: 6px 0 0;
+  font: 600 clamp(13px, 1.15vw, 15px)/1.35 system-ui, sans-serif;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #c2bbb0;
+}
+
+.experience-role.is-unconfigured {
+  color: #77726b;
+  font-weight: 500;
+}
+
+.experience-duration {
+  text-align: right;
+  flex-shrink: 0;
+}
+
+.experience-duration-label {
+  display: block;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #77726b;
+  margin-bottom: 4px;
+}
+
+.experience-duration-value {
+  font: 600 13px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #e8e2d6;
+  white-space: nowrap;
+}
+
+.experience-description {
+  margin: 0 0 14px;
+  font: 400 clamp(13px, 1.1vw, 15px)/1.55 system-ui, sans-serif;
+  color: #b7b0a6;
+}
+
+.experience-description.is-unconfigured {
+  color: #6b665f;
+  font-style: italic;
+}
+
+.experience-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  margin-bottom: 14px;
+}
+
+.experience-subhead {
+  margin: 0 0 6px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #77726b;
+}
+
+.experience-list {
+  margin: 0;
+  padding-left: 16px;
+  font: 400 13px/1.5 system-ui, sans-serif;
+  color: #a8a196;
+}
+
+.experience-list li + li {
+  margin-top: 4px;
+}
+
+.experience-empty-note {
+  margin: 0;
+  font: 400 12px/1.4 system-ui, sans-serif;
+  color: #5e5952;
+}
+
+.experience-empty-note code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  color: #8b857c;
+}
+
+.experience-tech-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.experience-tech-chip {
+  background: #1c1b18;
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  padding: 5px 10px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #d6cfc4;
+}
+
+/* Brushed steel mechanical riser piston linking panel to live 3D rail bay X coordinate */
+.experience-riser-stem {
+  position: absolute;
+  z-index: 3;
+  left: var(--cp-x, 50%);
+  bottom: clamp(92px, 14svh, 136px);
+  width: 6px;
+  height: 0;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, #32302c 0%, #8a8378 50%, #2b2926 100%);
+  border-left: 1px solid rgba(245, 242, 234, 0.2);
+  border-right: 1px solid rgba(0, 0, 0, 0.65);
+  pointer-events: none;
+  transition: height 0.34s cubic-bezier(0.16, 1, 0.3, 1), left 0.25s ease-out;
+}
+
+.experience-riser-stem.is-raised {
+  height: clamp(64px, 14svh, 140px);
+}
+
+/* Coordinate reference anchor aligned strictly to top surface of 3D steel rail */
+.experience-track-anchor {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(92px, 14svh, 136px);
+  height: 1px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+/* Station indicator buttons rendered directly below the 3D rail */
+.experience-station-strip {
+  position: absolute;
+  left: clamp(16px, 5vw, 72px);
+  right: clamp(16px, 5vw, 72px);
+  top: 48px;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.experience-station-tag {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  background: rgba(20, 19, 17, 0.85);
+  border: 1px solid rgba(245, 242, 234, 0.12);
+  color: #6b665f;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.experience-station-tag.state-approaching {
+  border-color: rgba(232, 226, 214, 0.45);
+  color: #b7b0a6;
+}
+
+.experience-station-tag.state-active {
+  background: rgba(34, 32, 29, 0.95);
+  border-color: #e8e2d6;
+  color: #f5f2ea;
+}
+
+.experience-station-tag.state-completed {
+  border-color: rgba(245, 242, 234, 0.22);
+  color: #8b857c;
+}
+
+.station-state-dot {
+  flex-shrink: 0;
+  width: 7px;
+  height: 7px;
+  background: #3d3934;
+}
+
+.experience-station-tag.state-approaching .station-state-dot {
+  background: #9f9689;
+}
+
+.experience-station-tag.state-active .station-state-dot {
+  background: #f5f2ea;
+}
+
+.experience-station-tag.state-completed .station-state-dot {
+  background: #6f6a62;
+}
+
+.station-company {
+  font: 600 11px/1.1 system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.station-years {
+  margin-left: auto;
+  flex-shrink: 0;
+  font: 500 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.08em;
+  color: #6b665f;
+}
+
+/* ─── Extensible Downstream Docking Slot ────────────────────────────────────── */
+
+.portfolio-exit-dock {
+  position: relative;
+  min-height: 28svh;
+  padding: clamp(40px, 6vh, 72px) clamp(24px, 6vw, 80px);
+  border-top: 1px solid rgba(245, 242, 234, 0.08);
+  display: flex;
+  align-items: center;
+  pointer-events: auto;
+  opacity: 0.45;
+  transition: opacity 0.5s ease;
+}
+
+.portfolio-exit-dock.is-engaged {
+  opacity: 1;
+}
+
+.exit-dock-inner {
+  max-width: 1120px;
+  width: 100%;
+  margin: 0 auto;
+}
+
+.exit-dock-kicker {
+  display: block;
+  margin-bottom: 8px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #77726b;
+}
+
+.exit-dock-note {
+  margin: 0;
+  font: 400 13px/1.5 system-ui, sans-serif;
+  color: #8b857c;
+}
+
+/* ─── Experience Responsive Rules ───────────────────────────────────────────── */
+
+@media (max-width: 900px) {
+  .experience-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .experience-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .experience-panel-top {
+    flex-direction: column;
+    gap: 8px;
+  }
+  .experience-duration {
+    text-align: left;
+  }
+  .experience-columns {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .station-years {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .experience-sticky {
+    padding: 18px 14px 14px;
+  }
+  .experience-panel {
+    max-height: clamp(230px, 44svh, 350px);
+    padding: 14px;
+  }
+  .experience-dot {
+    min-width: 28px;
+    height: 26px;
+    padding: 0 5px;
+  }
+  .experience-nav-btn {
+    padding: 8px 11px;
+    font-size: 10px;
+  }
+  .experience-track-anchor {
+    bottom: 88px;
+  }
+  .experience-riser-stem {
+    bottom: 88px;
+  }
+  .experience-riser-stem.is-raised {
+    height: clamp(40px, 9svh, 90px);
+  }
+  .experience-station-strip {
+    left: 12px;
+    right: 12px;
+    top: 38px;
+    gap: 4px;
+  }
+  .experience-station-tag {
+    padding: 6px;
+    gap: 5px;
+  }
+  .station-company {
+    font-size: 9px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .pendulum,
   .pendulum.wipe-on,
   .about-content,
+  .projects-header,
   .projects-stage,
   .projects-next-btn,
-  .project-action-btn {
+  .project-action-btn,
+  .experience-panel,
+  .experience-riser-stem,
+  .experience-dot,
+  .experience-nav-btn,
+  .experience-station-tag,
+  .portfolio-exit-dock {
     transition: none;
   }
   .about-content,
   .projects-stage {
     opacity: 1;
     transform: none;
+  }
+  .projects-stage.is-retracted-right {
+    opacity: 0;
   }
 }
