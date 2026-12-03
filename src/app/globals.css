@@ -459,11 +459,12 @@ a {
 
 .project-media-frame {
   position: relative;
-  width: 100%;
+  width: 80%;
   aspect-ratio: 16 / 9;
   background: #0c0b0a;
   border: 1px solid rgba(245, 242, 234, 0.16);
   overflow: hidden;
+  max-height:330px;
 }
 
 .project-video {

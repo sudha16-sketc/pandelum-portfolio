@@ -17,7 +17,6 @@ import { ProjectsSection } from "@/components/ProjectsSection";
 import { ExperienceSection } from "@/components/ExperienceSection";
 import { TechnicalExpertiseSection } from "@/components/TechnicalExpertiseSection";
 import { HallOfRecognitionSection } from "@/components/HallOfRecognitionSection";
-import { SiteNav } from "@/components/SiteNav";
 import { ContactSection } from "@/components/ContactSection";
 import { createPendulum } from "@/lib/pendulum/engine";
 import type {
@@ -203,7 +202,7 @@ export function Site() {
         aria-hidden="true"
       />
 
-      <SiteNav />
+      
 
       <div className="page-sections" data-page-sections>
         <PendulumHero {...SITE} />
