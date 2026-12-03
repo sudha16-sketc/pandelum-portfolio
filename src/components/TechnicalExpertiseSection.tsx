@@ -98,6 +98,7 @@ export function TechnicalExpertiseSection({
 
   return (
     <section
+      id="technical-expertise"
       className="tech-section"
       data-tech-section
       onKeyDown={handleKeyDown}
@@ -248,15 +249,21 @@ export function TechnicalExpertiseSection({
                       return (
                         <li
                           key={skill.id}
-                          className={`tech-skill-item${skill.verified ? " is-verified" : " is-candidate"}`}
+                          className={`tech-skill-item${
+                            skill.level === "Basic" ||
+                            skill.level === "Foundational"
+                              ? " is-foundational"
+                              : " is-verified"
+                          }`}
                         >
                           <div className="tech-skill-top">
                             <strong className="tech-skill-name">
                               {skill.name}
                             </strong>
-                            {skill.verified === false && (
+                            {(skill.level === "Basic" ||
+                              skill.level === "Foundational") && (
                               <span className="tech-skill-status">
-                                Candidate · Confirm
+                                {skill.level}
                               </span>
                             )}
                           </div>

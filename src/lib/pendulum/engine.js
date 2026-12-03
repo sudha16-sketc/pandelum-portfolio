@@ -1,10 +1,11 @@
 import * as THREE from "three";
 import { createReactorRig } from "./reactor";
+import { createHallRig } from "./hall";
 
 export const DEFAULTS = {
-  questions: [{ text: "Nothing to wear?", link: "#nothing" }],
-  answer: "We got you.",
-  answerLink: "#contact",
+  questions: [{ text: "Building Web3?", link: "#projects" }],
+  answer: "Sudhakar Sutar",
+  answerLink: "#about",
   colors: {
     bg: "#111111",
     ink: "#5a5a5a",
@@ -29,6 +30,8 @@ export const DEFAULTS = {
   // Tunable Experience mechanical track parameters (Projects -> Experience -> Exit)
   experiencesCount: 3,
   skillsCount: 6,
+  certificationsCount: 0,
+  achievementsCount: 0,
   trackMaxSpeed: 10.5,
   trackAcceleration: 26,
   trackDeceleration: 34,
@@ -41,6 +44,8 @@ export const DEFAULTS = {
   onExperienceExit: undefined,
   onReactorUpdate: undefined,
   onReactorExit: undefined,
+  onHallUpdate: undefined,
+  onHallExit: undefined,
 };
 
 const STATE = {
@@ -61,6 +66,11 @@ const STATE = {
   REACTOR_ACTIVE: "REACTOR_ACTIVE",
   REACTOR_EXIT: "REACTOR_EXIT",
   REACTOR_COMPLETE: "REACTOR_COMPLETE",
+  HALL_ENTRY: "HALL_ENTRY",
+  HALL_ACTIVE: "HALL_ACTIVE",
+  HALL_EXIT: "HALL_EXIT",
+  HALL_COMPLETE: "HALL_COMPLETE",
+  CONTACT_ACTIVE: "CONTACT_ACTIVE",
 };
 
 const CP_STATE = {
@@ -209,6 +219,10 @@ export function createPendulum(root, options = {}) {
   const expTrackNode = root.querySelector("[data-experience-track]");
   const techSectionNode = root.querySelector("[data-tech-section]");
   const techReactorNode = root.querySelector("[data-tech-reactor]");
+  const hallSectionNode = root.querySelector("[data-hall-section]");
+  const hallStageNode = root.querySelector("[data-hall-stage]");
+  const contactSectionNode = root.querySelector("[data-contact-section]");
+  const contactStageNode = root.querySelector("[data-contact-stage]");
   const cordNode = root.querySelector("[data-pendulum-cord]");
   const questionNode = root.querySelector("[data-pendulum-question]");
   const answerNode = root.querySelector("[data-pendulum-answer]");
@@ -787,6 +801,75 @@ export function createPendulum(root, options = {}) {
   });
   reactorRig.rebuildModules(opts.skillsCount);
 
+  // ── Hall of Recognition 3D Rig ─────────────────────────────────────────────
+  const hallRig = createHallRig({
+    scene,
+    ballRadius,
+  });
+  hallRig.rebuildExhibits({
+    certificationsCount: opts.certificationsCount,
+    achievementsCount: opts.achievementsCount,
+  });
+
+  // ── Contact Communication Receiver Cradle ──────────────────────────────────
+  const contactGroup = new THREE.Group();
+  contactGroup.visible = false;
+  scene.add(contactGroup);
+
+  const contactBaseMat = new THREE.MeshStandardMaterial({
+    color: 0x1d1d20,
+    metalness: 0.82,
+    roughness: 0.3,
+  });
+  const contactTrimMat = new THREE.MeshPhysicalMaterial({
+    color: 0x9b9589,
+    metalness: 0.85,
+    roughness: 0.22,
+    clearcoat: 0.35,
+  });
+  const contactSpotMat = new THREE.MeshBasicMaterial({
+    color: 0xe8e2d6,
+    transparent: true,
+    opacity: 0.16,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+
+  const contactPedestal = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.95, 1.15, 0.28, 24),
+    contactBaseMat
+  );
+  contactPedestal.position.y = -ballRadius - 0.14;
+  contactGroup.add(contactPedestal);
+
+  const contactCollar = new THREE.Mesh(
+    new THREE.TorusGeometry(0.84, 0.055, 10, 32),
+    contactTrimMat
+  );
+  contactCollar.rotation.x = Math.PI * 0.5;
+  contactCollar.position.y = -ballRadius + 0.02;
+  contactGroup.add(contactCollar);
+
+  const contactOrbitalOuter = new THREE.Mesh(
+    new THREE.TorusGeometry(1.42, 0.032, 8, 36),
+    contactTrimMat
+  );
+  contactGroup.add(contactOrbitalOuter);
+
+  const contactOrbitalInner = new THREE.Mesh(
+    new THREE.TorusGeometry(1.18, 0.024, 8, 32),
+    contactBaseMat
+  );
+  contactGroup.add(contactOrbitalInner);
+
+  const contactSpotCone = new THREE.Mesh(
+    new THREE.ConeGeometry(1.15, 3.2, 24, 1, true),
+    contactSpotMat
+  );
+  contactSpotCone.position.y = 1.45;
+  contactGroup.add(contactSpotCone);
+
   // ── Runtime State ──────────────────────────────────────────────────────────
   let state = STATE.SWINGING;
   let width = 1;
@@ -894,6 +977,30 @@ export function createPendulum(root, options = {}) {
   let reactorBallVel = 0;
   let reactorExitFired = false;
   let lastReactorKey = "";
+
+  // Hall of Recognition state
+  let hallWorldY = -42;
+  let hallLayout = {
+    hallWorldY: -42,
+    hallFloorY: -43,
+    corridorStartX: -7,
+    entryDoorX: -3.2,
+    hallCenterX: 0,
+    exitDoorX: 3.4,
+    exitDeepX: 6.2,
+    hallScale: 1,
+    isMobile: false,
+  };
+  let hallZone = "certifications";
+  let hallExhibitIdx = 0;
+  let hallEntryProgress = 0;
+  let hallExitProgress = 0;
+  let hallBallX = -7;
+  let hallBallZ = 0;
+  let hallExitFired = false;
+  let lastHallKey = "";
+  let camOffsetX = 0;
+  let camOffsetZ = 0;
 
   const reducedMotion =
     typeof window !== "undefined"
@@ -1069,6 +1176,90 @@ export function createPendulum(root, options = {}) {
     });
   };
 
+  const getHallDocTop = () => {
+    if (hallSectionNode) return getDocY(hallSectionNode);
+    return getTechDocTop() + (techSectionNode?.offsetHeight || height * 2.2);
+  };
+
+  const getHallScrollSpan = () => {
+    const h = hallSectionNode?.offsetHeight || height * 2.3;
+    return Math.max(height * 0.75, h - height);
+  };
+
+  const computeHallWorldY = (m) => {
+    if (hallStageNode) {
+      const rect = hallStageNode.getBoundingClientRect();
+      const centerPx = rect.top + rect.height * 0.56;
+      return m.camY + m.visibleH * 0.5 - centerPx * m.worldPerPx;
+    }
+    return m.camY;
+  };
+
+  const getTechToHallProgress = (m) => {
+    const techEnd = getTechDocTop() + getTechScrollSpan();
+    const hallTop = getHallDocTop();
+    const startScroll = techEnd - height * 0.12;
+    return clamp(
+      (m.scrollY - startScroll) / Math.max(180, hallTop - startScroll),
+      0,
+      1
+    );
+  };
+
+  const getHallScrollProgress = (m) => {
+    const hallTop = getHallDocTop();
+    const span = getHallScrollSpan();
+    return clamp((m.scrollY - hallTop) / span, 0, 1);
+  };
+
+  const emitHallSnapshot = (phase, panelVisible) => {
+    const key = `${phase}|${hallZone}|${hallExhibitIdx}|${panelVisible ? 1 : 0}`;
+    if (key === lastHallKey) return;
+    lastHallKey = key;
+
+    opts.onHallUpdate?.({
+      phase,
+      zone: hallZone,
+      activeIndex: hallExhibitIdx,
+      panelVisible,
+    });
+  };
+
+  let contactWorldX = -2;
+  let contactWorldY = -56;
+  let contactBallX = -6;
+
+  const getContactDocTop = () => {
+    if (contactSectionNode) return getDocY(contactSectionNode);
+    return getHallDocTop() + (hallSectionNode?.offsetHeight || height * 2.3);
+  };
+
+  const getHallToContactProgress = (m) => {
+    const hallEnd = getHallDocTop() + getHallScrollSpan();
+    const contactTop = getContactDocTop();
+    const startScroll = hallEnd - height * 0.14;
+    return clamp(
+      (m.scrollY - startScroll) / Math.max(160, contactTop - startScroll),
+      0,
+      1
+    );
+  };
+
+  const updateContactLayout = (m) => {
+    if (contactStageNode) {
+      const rect = contactStageNode.getBoundingClientRect();
+      const centerX = rect.left + rect.width * 0.5;
+      const centerY = rect.top + rect.height * 0.54;
+      contactWorldX = (centerX - width * 0.5) * m.worldPerPx;
+      contactWorldY = m.camY + m.visibleH * 0.5 - centerY * m.worldPerPx;
+    } else {
+      contactWorldX = width < 700 ? 0 : -m.halfWorldW * 0.42;
+      contactWorldY = m.camY;
+    }
+    contactGroup.position.set(contactWorldX, contactWorldY, 0);
+    contactGroup.scale.setScalar(width < 700 ? 0.72 : 0.96);
+  };
+
   const getAboutToProjectsProgress = (m) => {
     const aboutDocTop = getAboutDocTop();
     const projDocTop = getProjectsDocTop();
@@ -1200,13 +1391,13 @@ export function createPendulum(root, options = {}) {
 
   const syncCameraToScroll = (m, shakeDx = 0, shakeDy = 0) => {
     camera.position.set(
-      -shakeDx * m.worldPerPx,
+      camOffsetX - shakeDx * m.worldPerPx,
       m.camY + shakeDy * m.worldPerPx,
-      m.camZ
+      m.camZ + camOffsetZ
     );
     camera.updateMatrixWorld();
-    keyLight.position.set(-3, m.camY + 6.15, 7);
-    rimLight.position.set(4, m.camY + 1.15, 4);
+    keyLight.position.set(-3 + camOffsetX, m.camY + 6.15, 7);
+    rimLight.position.set(4 + camOffsetX, m.camY + 1.15, 4);
   };
 
   const getBallScreenBounds = () => {
@@ -1536,6 +1727,12 @@ export function createPendulum(root, options = {}) {
     expTrackGroup.visible = false;
     reactorRig.calibGroup.visible = false;
     reactorRig.reactorGroup.visible = false;
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = false;
+    camOffsetX = 0;
+    camOffsetZ = 0;
+    emitHallSnapshot("idle", false);
 
     fallX = floorPivotX + impactLocalU;
     fallY = floorRestCenterY;
@@ -1548,6 +1745,7 @@ export function createPendulum(root, options = {}) {
     setProjectsRetract(false);
     emitExperienceSnapshot(-1, false);
     emitReactorSnapshot("idle", false);
+    emitHallSnapshot("idle", false);
     setState(STATE.SETTLED);
     renderer.render(scene, camera);
     stopLoop();
@@ -1563,6 +1761,12 @@ export function createPendulum(root, options = {}) {
     expTrackGroup.visible = false;
     reactorRig.calibGroup.visible = false;
     reactorRig.reactorGroup.visible = false;
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = false;
+    camOffsetX = 0;
+    camOffsetZ = 0;
+    emitHallSnapshot("idle", false);
     trackAssembly = 0;
     trackRetract = 0;
     tunnelOpen = 0;
@@ -1595,6 +1799,11 @@ export function createPendulum(root, options = {}) {
     expTrackGroup.visible = true;
     reactorRig.calibGroup.visible = false;
     reactorRig.reactorGroup.visible = false;
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = false;
+    camOffsetX = 0;
+    camOffsetZ = 0;
     handoffStartX = ball.position.x;
     handoffStartY = ball.position.y;
     handoffElapsed = 0;
@@ -1619,6 +1828,14 @@ export function createPendulum(root, options = {}) {
     updateFloorGeometryBounds(m);
     reactorWorldY = computeReactorWorldY(m);
     reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+    hallWorldY = computeHallWorldY(m);
+    hallLayout = hallRig.updateLayout({
+      m,
+      width,
+      hallWorldY,
+      activeZone: hallZone,
+      activeIndex: hallExhibitIdx,
+    });
 
     expTrackGroup.visible = false;
     reactorRig.calibGroup.visible = true;
@@ -1652,6 +1869,11 @@ export function createPendulum(root, options = {}) {
     updateFloorGeometryBounds(m);
     reactorRig.calibGroup.visible = false;
     reactorRig.reactorGroup.visible = false;
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = false;
+    camOffsetX = 0;
+    camOffsetZ = 0;
     emitReactorSnapshot("idle", false);
 
     expTrackWorldY = computeExpTrackWorldY(m);
@@ -1681,8 +1903,22 @@ export function createPendulum(root, options = {}) {
     updateFloorGeometryBounds(m);
     reactorWorldY = computeReactorWorldY(m);
     reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+    hallWorldY = computeHallWorldY(m);
+    hallLayout = hallRig.updateLayout({
+      m,
+      width,
+      hallWorldY,
+      activeZone: hallZone,
+      activeIndex: hallExhibitIdx,
+    });
     reactorRig.calibGroup.visible = false;
     reactorRig.reactorGroup.visible = true;
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = false;
+    camOffsetX = 0;
+    camOffsetZ = 0;
+    emitHallSnapshot("idle", false);
 
     exitRailExtend = 0;
     exitApertureOpen = 0;
@@ -1706,6 +1942,70 @@ export function createPendulum(root, options = {}) {
     setState(STATE.REACTOR_ACTIVE);
   };
 
+  const enterHallFromReactor = (m) => {
+    ensureLoopRunning();
+    updateFloorGeometryBounds(m);
+    hallWorldY = computeHallWorldY(m);
+    hallLayout = hallRig.updateLayout({
+      m,
+      width,
+      hallWorldY,
+      activeZone: hallZone,
+      activeIndex: hallExhibitIdx,
+    });
+
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = false;
+    hallRig.corridorGroup.visible = true;
+    hallRig.hallGroup.visible = true;
+
+    hallEntryProgress = 0;
+    hallExitProgress = 0;
+    hallExitFired = false;
+    hallBallX = hallLayout.corridorStartX;
+    hallBallZ = 0;
+    placeBallAndCapAt(hallBallX, hallWorldY, rollAngleZ, 0);
+    emitHallSnapshot("entering", false);
+    setState(STATE.HALL_ENTRY);
+  };
+
+  const resetToHallFromExit = (m) => {
+    ensureLoopRunning();
+    updateFloorGeometryBounds(m);
+    hallWorldY = computeHallWorldY(m);
+    hallLayout = hallRig.updateLayout({
+      m,
+      width,
+      hallWorldY,
+      activeZone: hallZone,
+      activeIndex: hallExhibitIdx,
+    });
+
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = true;
+    hallExitProgress = 0;
+    hallExitFired = false;
+    hallBallZ = 0;
+    hallBallX = hallRig.getTargetExhibitX(hallZone, hallExhibitIdx);
+    placeBallAndCapAt(hallBallX, hallWorldY, rollAngleZ, 0);
+    emitHallSnapshot("active", true);
+    setState(STATE.HALL_ACTIVE);
+  };
+
+  const enterContactFromHall = (m) => {
+    ensureLoopRunning();
+    updateFloorGeometryBounds(m);
+    updateContactLayout(m);
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = true;
+    camOffsetX = 0;
+    camOffsetZ = 0;
+    contactBallX = -m.halfWorldW - getBallWorldRadius() * 1.4;
+    placeBallAndCapAt(contactBallX, contactWorldY, rollAngleZ, 0);
+    setState(STATE.CONTACT_ACTIVE);
+  };
+
   const resetToHero = () => {
     setState(STATE.SWINGING);
     setProjectsReveal(false);
@@ -1724,6 +2024,12 @@ export function createPendulum(root, options = {}) {
     expTrackGroup.visible = false;
     reactorRig.calibGroup.visible = false;
     reactorRig.reactorGroup.visible = false;
+    hallRig.corridorGroup.visible = false;
+    hallRig.hallGroup.visible = false;
+    contactGroup.visible = false;
+    camOffsetX = 0;
+    camOffsetZ = 0;
+    emitHallSnapshot("idle", false);
     dustPoints.visible = false;
     debrisMesh.visible = false;
     crackDarkGeo.setDrawRange(0, 0);
@@ -1748,7 +2054,14 @@ export function createPendulum(root, options = {}) {
     selectedSkillIdx = 0;
     lastSnapshotKey = "";
     lastReactorKey = "";
+    hallExitFired = false;
+    lastHallKey = "";
+    hallExhibitIdx = 0;
+    hallZone = "certifications";
+    camOffsetX = 0;
+    camOffsetZ = 0;
     emitReactorSnapshot("idle", false);
+    emitHallSnapshot("idle", false);
     velocity = -1.6;
     angle = -0.35;
   };
@@ -1862,6 +2175,14 @@ export function createPendulum(root, options = {}) {
     expTrackWorldY = computeExpTrackWorldY(m);
     reactorWorldY = computeReactorWorldY(m);
     reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+    hallWorldY = computeHallWorldY(m);
+    hallLayout = hallRig.updateLayout({
+      m,
+      width,
+      hallWorldY,
+      activeZone: hallZone,
+      activeIndex: hallExhibitIdx,
+    });
 
     if (state !== STATE.SWINGING) {
       syncCameraToScroll(m);
@@ -1931,6 +2252,17 @@ export function createPendulum(root, options = {}) {
           );
         }
         renderer.render(scene, camera);
+      } else if (
+        state === STATE.HALL_ENTRY ||
+        state === STATE.HALL_ACTIVE ||
+        state === STATE.HALL_EXIT ||
+        state === STATE.HALL_COMPLETE
+      ) {
+        if (state === STATE.HALL_ACTIVE) {
+          hallBallX = hallRig.getTargetExhibitX(hallZone, hallExhibitIdx);
+          placeBallAndCapAt(hallBallX, hallWorldY, rollAngleZ, 0);
+        }
+        renderer.render(scene, camera);
       }
     }
   };
@@ -1971,7 +2303,12 @@ export function createPendulum(root, options = {}) {
         state === STATE.REACTOR_ACTIVATE ||
         state === STATE.REACTOR_ACTIVE ||
         state === STATE.REACTOR_EXIT ||
-        state === STATE.REACTOR_COMPLETE) &&
+        state === STATE.REACTOR_COMPLETE ||
+        state === STATE.HALL_ENTRY ||
+        state === STATE.HALL_ACTIVE ||
+        state === STATE.HALL_EXIT ||
+        state === STATE.HALL_COMPLETE ||
+        state === STATE.CONTACT_ACTIVE) &&
       m.scrollY <= aboutDocTop + 40
     ) {
       resetToAboutSettled(m);
@@ -1998,7 +2335,12 @@ export function createPendulum(root, options = {}) {
         state === STATE.REACTOR_ACTIVATE ||
         state === STATE.REACTOR_ACTIVE ||
         state === STATE.REACTOR_EXIT ||
-        state === STATE.REACTOR_COMPLETE) &&
+        state === STATE.REACTOR_COMPLETE ||
+        state === STATE.HALL_ENTRY ||
+        state === STATE.HALL_ACTIVE ||
+        state === STATE.HALL_EXIT ||
+        state === STATE.HALL_COMPLETE ||
+        state === STATE.CONTACT_ACTIVE) &&
       m.scrollY <= projDocTop + projH * 0.12
     ) {
       resetToProjectsSettled(m);
@@ -2016,7 +2358,12 @@ export function createPendulum(root, options = {}) {
         state === STATE.REACTOR_ACTIVATE ||
         state === STATE.REACTOR_ACTIVE ||
         state === STATE.REACTOR_EXIT ||
-        state === STATE.REACTOR_COMPLETE) &&
+        state === STATE.REACTOR_COMPLETE ||
+        state === STATE.HALL_ENTRY ||
+        state === STATE.HALL_ACTIVE ||
+        state === STATE.HALL_EXIT ||
+        state === STATE.HALL_COMPLETE ||
+        state === STATE.CONTACT_ACTIVE) &&
       m.scrollY <= expScrollEnd - height * 0.25
     ) {
       resetToExperienceFromTech(m);
@@ -2075,6 +2422,67 @@ export function createPendulum(root, options = {}) {
       return;
     }
 
+    // 8. Engineering Reactor -> Hall of Recognition entry, navigation & exit
+    const techToHallProg = getTechToHallProgress(m);
+    const hallU = getHallScrollProgress(m);
+    const techScrollEnd = getTechDocTop() + getTechScrollSpan();
+
+    if (
+      (state === STATE.HALL_ENTRY ||
+        state === STATE.HALL_ACTIVE ||
+        state === STATE.HALL_EXIT ||
+        state === STATE.HALL_COMPLETE ||
+        state === STATE.CONTACT_ACTIVE) &&
+      m.scrollY <= techScrollEnd - height * 0.22
+    ) {
+      resetToReactorFromExit(m);
+      return;
+    }
+
+    if (state === STATE.REACTOR_COMPLETE && techToHallProg > 0.03) {
+      enterHallFromReactor(m);
+      return;
+    }
+
+    if (
+      state === STATE.HALL_ENTRY ||
+      state === STATE.HALL_ACTIVE ||
+      state === STATE.HALL_EXIT
+    ) {
+      hallWorldY = computeHallWorldY(m);
+      hallLayout = hallRig.updateLayout({
+        m,
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
+      if (state === STATE.HALL_ACTIVE && hallU >= 0.85) {
+        setState(STATE.HALL_EXIT);
+      }
+      ensureLoopRunning();
+    } else if (
+      (state === STATE.HALL_EXIT ||
+        state === STATE.HALL_COMPLETE ||
+        state === STATE.CONTACT_ACTIVE) &&
+      hallU < 0.82
+    ) {
+      contactGroup.visible = false;
+      resetToHallFromExit(m);
+      return;
+    }
+
+    // 9. Hall of Recognition -> Mechanical Contact Receiver Terminal
+    if (state === STATE.HALL_COMPLETE && getHallToContactProgress(m) > 0.04) {
+      enterContactFromHall(m);
+      return;
+    }
+
+    if (state === STATE.CONTACT_ACTIVE) {
+      updateContactLayout(m);
+      ensureLoopRunning();
+    }
+
     if (
       (state === STATE.TILTING_ROLL ||
         state === STATE.DROPPING_TO_PROJECTS ||
@@ -2110,6 +2518,17 @@ export function createPendulum(root, options = {}) {
       syncCameraToScroll(m);
       reactorWorldY = computeReactorWorldY(m);
       reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+      renderer.render(scene, camera);
+    } else if (state === STATE.HALL_COMPLETE) {
+      syncCameraToScroll(m);
+      hallWorldY = computeHallWorldY(m);
+      hallLayout = hallRig.updateLayout({
+        m,
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
       renderer.render(scene, camera);
     }
   };
@@ -3032,6 +3451,227 @@ export function createPendulum(root, options = {}) {
       }
     }
 
+    // ── Hall of Recognition: Entry Corridor & Vault Door ──────────────────────
+    if (state === STATE.HALL_ENTRY) {
+      hallWorldY = computeHallWorldY(m);
+      hallLayout = hallRig.updateLayout({
+        m,
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
+      hallRig.corridorGroup.visible = true;
+      hallRig.hallGroup.visible = true;
+
+      const entrySpeed = reducedMotion ? 1.8 : 0.48;
+      hallEntryProgress = clamp(hallEntryProgress + dt * entrySpeed, 0, 1);
+
+      const boltRetract = clamp((hallEntryProgress - 0.16) / 0.32, 0, 1);
+      const doorOpen = clamp((hallEntryProgress - 0.34) / 0.34, 0, 1);
+      const targetExhibitX = hallRig.getTargetExhibitX(hallZone, hallExhibitIdx);
+
+      // Move ball smoothly through corridor -> vault threshold -> active exhibit
+      let desiredX = hallLayout.corridorStartX;
+      if (hallEntryProgress < 0.42) {
+        const u = hallEntryProgress / 0.42;
+        desiredX =
+          hallLayout.corridorStartX +
+          (hallLayout.entryDoorX - r * 1.15 - hallLayout.corridorStartX) * u;
+      } else {
+        const u = clamp((hallEntryProgress - 0.42) / 0.58, 0, 1);
+        const ease = 1 - Math.pow(1 - u, 3);
+        const startX = hallLayout.entryDoorX - r * 1.15;
+        desiredX = startX + (targetExhibitX - startX) * ease;
+      }
+
+      const prevX = hallBallX;
+      hallBallX = desiredX;
+      rollAngleZ -= (hallBallX - prevX) / r;
+
+      // Subtle cinematic camera reveal
+      if (!reducedMotion) {
+        const targetCamX = clamp((hallBallX - hallLayout.hallCenterX) * 0.14, -0.7, 0.7);
+        const targetCamZ = hallEntryProgress < 0.65 ? -0.55 : -0.25;
+        camOffsetX += (targetCamX - camOffsetX) * Math.min(1, dt * 4);
+        camOffsetZ += (targetCamZ - camOffsetZ) * Math.min(1, dt * 4);
+      } else {
+        camOffsetX = 0;
+        camOffsetZ = 0;
+      }
+      syncCameraToScroll(m);
+
+      hallRig.applyVisuals({
+        dt,
+        reducedMotion,
+        entryRingSpin: hallEntryProgress * 4.5,
+        entryBoltRetract: boltRetract,
+        entryDoorOpen: doorOpen,
+        exitBoltRetract: 0,
+        exitDoorOpen: 0,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+        exhibitsActive: hallEntryProgress > 0.78,
+        dimFactor: 1,
+      });
+
+      placeBallAndCapAt(hallBallX, hallWorldY, rollAngleZ, 0);
+      emitHallSnapshot("entering", false);
+
+      if (hallEntryProgress >= 1) {
+        emitHallSnapshot("active", true);
+        setState(STATE.HALL_ACTIVE);
+      }
+    }
+
+    // ── Hall of Recognition: Interactive Exhibition Chamber ──────────────────
+    if (state === STATE.HALL_ACTIVE) {
+      hallWorldY = computeHallWorldY(m);
+      hallLayout = hallRig.updateLayout({
+        m,
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
+      hallRig.corridorGroup.visible = hallEntryProgress < 1;
+      hallRig.hallGroup.visible = true;
+
+      const targetX = hallRig.getTargetExhibitX(hallZone, hallExhibitIdx);
+      const dx = targetX - hallBallX;
+      const moveAlpha = reducedMotion ? 1 : Math.min(1, dt * 5.8);
+      const prevX = hallBallX;
+      hallBallX += dx * moveAlpha;
+      if (Math.abs(dx) < 0.008) hallBallX = targetX;
+      rollAngleZ -= (hallBallX - prevX) / r;
+
+      if (!reducedMotion) {
+        const targetCamX = clamp((hallBallX - hallLayout.hallCenterX) * 0.18, -0.75, 0.75);
+        const targetCamZ = -0.3;
+        camOffsetX += (targetCamX - camOffsetX) * Math.min(1, dt * 4.2);
+        camOffsetZ += (targetCamZ - camOffsetZ) * Math.min(1, dt * 4.2);
+      } else {
+        camOffsetX = 0;
+        camOffsetZ = 0;
+      }
+      syncCameraToScroll(m);
+
+      hallRig.applyVisuals({
+        dt,
+        reducedMotion,
+        entryRingSpin: 4.5,
+        entryBoltRetract: 1,
+        entryDoorOpen: 1,
+        exitBoltRetract: 0,
+        exitDoorOpen: 0,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+        exhibitsActive: true,
+        dimFactor: 1,
+      });
+
+      placeBallAndCapAt(hallBallX, hallWorldY, rollAngleZ, 0);
+      emitHallSnapshot("active", true);
+    }
+
+    // ── Hall of Recognition: Exit Vault & Corridor Transition ─────────────────
+    if (state === STATE.HALL_EXIT) {
+      hallWorldY = computeHallWorldY(m);
+      hallLayout = hallRig.updateLayout({
+        m,
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
+      hallRig.corridorGroup.visible = false;
+      hallRig.hallGroup.visible = true;
+
+      emitHallSnapshot("exiting", false);
+
+      const exitSpeed = reducedMotion ? 1.8 : 0.45;
+      hallExitProgress = clamp(hallExitProgress + dt * exitSpeed, 0, 1);
+
+      const dimFactor = clamp(1 - hallExitProgress * 1.4, 0, 1);
+      const exitBoltRetract = clamp((hallExitProgress - 0.12) / 0.25, 0, 1);
+      let exitDoorOpen = clamp((hallExitProgress - 0.28) / 0.28, 0, 1);
+      if (hallExitProgress > 0.82) {
+        exitDoorOpen = clamp(1 - (hallExitProgress - 0.82) / 0.18, 0, 1);
+      }
+
+      if (hallExitProgress > 0.32) {
+        const travelU = clamp((hallExitProgress - 0.32) / 0.56, 0, 1);
+        const startX = hallRig.getTargetExhibitX(hallZone, hallExhibitIdx);
+        const targetX = startX + (hallLayout.exitDeepX - startX) * travelU;
+        const prevX = hallBallX;
+        hallBallX = targetX;
+        rollAngleZ -= (hallBallX - prevX) / r;
+        if (hallBallX > hallLayout.exitDoorX) {
+          hallBallZ = -((hallBallX - hallLayout.exitDoorX) * 0.22);
+        }
+      }
+
+      if (!reducedMotion) {
+        camOffsetX += (0 - camOffsetX) * Math.min(1, dt * 4);
+        camOffsetZ += (0 - camOffsetZ) * Math.min(1, dt * 4);
+      } else {
+        camOffsetX = 0;
+        camOffsetZ = 0;
+      }
+      syncCameraToScroll(m);
+
+      hallRig.applyVisuals({
+        dt,
+        reducedMotion,
+        entryRingSpin: 4.5,
+        entryBoltRetract: 1,
+        entryDoorOpen: 0,
+        exitBoltRetract,
+        exitDoorOpen,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+        exhibitsActive: false,
+        dimFactor,
+      });
+
+      placeBallAndCapAt(hallBallX, hallWorldY, rollAngleZ, hallBallZ);
+
+      if (hallExitProgress >= 1) {
+        if (!hallExitFired) {
+          hallExitFired = true;
+          opts.onHallExit?.();
+        }
+        emitHallSnapshot("complete", false);
+        setState(STATE.HALL_COMPLETE);
+        renderer.render(scene, camera);
+        stopLoop();
+        return;
+      }
+    }
+
+    // ── Mechanical Contact Communication Terminal ────────────────────────────
+    if (state === STATE.CONTACT_ACTIVE) {
+      syncCameraToScroll(m);
+      updateContactLayout(m);
+      contactGroup.visible = true;
+
+      const dx = contactWorldX - contactBallX;
+      const moveAlpha = reducedMotion ? 1 : Math.min(1, dt * 4.8);
+      const prevX = contactBallX;
+      contactBallX += dx * moveAlpha;
+      if (Math.abs(dx) < 0.008) contactBallX = contactWorldX;
+      rollAngleZ -= (contactBallX - prevX) / r;
+
+      if (!reducedMotion) {
+        contactOrbitalOuter.rotation.z += dt * 0.42;
+        contactOrbitalOuter.rotation.x = Math.sin(now * 0.0011) * 0.28;
+        contactOrbitalInner.rotation.z -= dt * 0.58;
+        contactOrbitalInner.rotation.y = Math.cos(now * 0.0014) * 0.32;
+      }
+
+      placeBallAndCapAt(contactBallX, contactWorldY, rollAngleZ, 0);
+    }
+
     renderer.render(scene, camera);
     raf = requestAnimationFrame(tick);
   };
@@ -3076,6 +3716,47 @@ export function createPendulum(root, options = {}) {
       emitReactorSnapshot(
         state === STATE.REACTOR_ACTIVE ? "operational" : "activating",
         state === STATE.REACTOR_ACTIVE
+      );
+      ensureLoopRunning();
+    },
+    selectHallZone(zone) {
+      const nextZone = zone === "achievements" ? "achievements" : "certifications";
+      if (hallZone === nextZone) return;
+      hallZone = nextZone;
+      hallExhibitIdx = 0;
+      hallLayout = hallRig.updateLayout({
+        m: getWorldMetrics(),
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
+      emitHallSnapshot(
+        state === STATE.HALL_ACTIVE ? "active" : "entering",
+        state === STATE.HALL_ACTIVE
+      );
+      ensureLoopRunning();
+    },
+    selectHallExhibit(index) {
+      const maxCount =
+        hallZone === "achievements"
+          ? Math.max(0, opts.achievementsCount | 0)
+          : Math.max(0, opts.certificationsCount | 0);
+      if (maxCount <= 0) {
+        hallExhibitIdx = 0;
+      } else {
+        hallExhibitIdx = clamp(index | 0, 0, maxCount - 1);
+      }
+      hallLayout = hallRig.updateLayout({
+        m: getWorldMetrics(),
+        width,
+        hallWorldY,
+        activeZone: hallZone,
+        activeIndex: hallExhibitIdx,
+      });
+      emitHallSnapshot(
+        state === STATE.HALL_ACTIVE ? "active" : "entering",
+        state === STATE.HALL_ACTIVE
       );
       ensureLoopRunning();
     },
@@ -3124,10 +3805,32 @@ export function createPendulum(root, options = {}) {
         });
       }
       if (
+        next.certificationsCount !== undefined ||
+        next.achievementsCount !== undefined
+      ) {
+        hallRig.rebuildExhibits({
+          certificationsCount: opts.certificationsCount,
+          achievementsCount: opts.achievementsCount,
+        });
+        const maxCount =
+          hallZone === "achievements"
+            ? Math.max(0, opts.achievementsCount | 0)
+            : Math.max(0, opts.certificationsCount | 0);
+        hallExhibitIdx = maxCount > 0 ? clamp(hallExhibitIdx, 0, maxCount - 1) : 0;
+        hallLayout = hallRig.updateLayout({
+          m: getWorldMetrics(),
+          width,
+          hallWorldY,
+          activeZone: hallZone,
+          activeIndex: hallExhibitIdx,
+        });
+      }
+      if (
         state === STATE.SETTLED ||
         state === STATE.PROJECTS_SETTLED ||
         state === STATE.EXPERIENCE_COMPLETE ||
-        state === STATE.REACTOR_COMPLETE
+        state === STATE.REACTOR_COMPLETE ||
+        state === STATE.HALL_COMPLETE
       ) {
         renderer.render(scene, camera);
       }
@@ -3149,6 +3852,16 @@ export function createPendulum(root, options = {}) {
 
       clearDynamicCheckpoints();
       reactorRig.dispose();
+      hallRig.dispose();
+      scene.remove(contactGroup);
+      contactPedestal.geometry.dispose();
+      contactCollar.geometry.dispose();
+      contactOrbitalOuter.geometry.dispose();
+      contactOrbitalInner.geometry.dispose();
+      contactSpotCone.geometry.dispose();
+      contactBaseMat.dispose();
+      contactTrimMat.dispose();
+      contactSpotMat.dispose();
 
       ballGeometry.dispose();
       ballMaterial.dispose();

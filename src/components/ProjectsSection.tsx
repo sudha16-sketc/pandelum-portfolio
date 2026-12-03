@@ -138,6 +138,7 @@ export function ProjectsSection({
 
   return (
     <section
+      id="projects"
       ref={sectionRef}
       className="projects-section"
       data-projects-section
@@ -222,55 +223,39 @@ export function ProjectsSection({
                   </strong>
                   <p className="project-fallback-note">
                     {videoError
-                      ? "Unable to load configured demonstration video."
-                      : "Demonstration video not configured yet — supply videoUrl in src/data/projects.ts"}
+                      ? "Unable to load demonstration video."
+                      : `${currentProject.title} — demonstration video asset not yet added locally.`}
                   </p>
                 </div>
               )}
             </div>
 
-            {/* Side-by-side action buttons directly below the 16:9 container */}
-            <div className="project-actions">
-              {hasLiveUrl ? (
-                <a
-                  className="project-action-btn project-action-primary"
-                  href={currentProject.liveUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View Live Project
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className="project-action-btn project-action-primary is-unconfigured"
-                  aria-disabled="true"
-                  title={`Configure liveUrl for ${currentProject.title} in src/data/projects.ts`}
-                >
-                  View Live Project
-                </button>
-              )}
+            {/* Side-by-side action buttons directly below the 16:9 container (rendered only when verified URLs exist) */}
+            {(hasLiveUrl || hasGithubUrl) && (
+              <div className="project-actions">
+                {hasLiveUrl && (
+                  <a
+                    className="project-action-btn project-action-primary"
+                    href={currentProject.liveUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View Live Project
+                  </a>
+                )}
 
-              {hasGithubUrl ? (
-                <a
-                  className="project-action-btn project-action-secondary"
-                  href={currentProject.githubUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  View Source Code
-                </a>
-              ) : (
-                <button
-                  type="button"
-                  className="project-action-btn project-action-secondary is-unconfigured"
-                  aria-disabled="true"
-                  title={`Configure githubUrl for ${currentProject.title} in src/data/projects.ts`}
-                >
-                  View Source Code
-                </button>
-              )}
-            </div>
+                {hasGithubUrl && (
+                  <a
+                    className="project-action-btn project-action-secondary"
+                    href={currentProject.githubUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    View Source Code
+                  </a>
+                )}
+              </div>
+            )}
           </div>
         </div>
       </div>

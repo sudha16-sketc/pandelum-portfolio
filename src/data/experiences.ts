@@ -2,7 +2,7 @@ export interface Experience {
   id: string;
   company: string;
   role: string;
-  employmentType?: string;
+  employmentType: string;
   startDate: string;
   endDate: string;
   description: string;
@@ -13,51 +13,56 @@ export interface Experience {
 }
 
 /**
- * Centralized professional experience configuration (single source of truth).
- * Adding, editing, removing, or reordering items here automatically updates
- * the 3D mechanical track length, checkpoint triggers, progress indicators, and panels.
- *
- * Verified baseline entries are initialized below; supply exact summaries,
- * responsibilities, achievements, and stack arrays directly in this file.
+ * Centralized internship and professional experience records.
  */
 export const experiences: Experience[] = [
   {
     id: "stellar-2026",
-    company: "Stellar",
+    company: "Stellar (Virtual)",
     role: "Blockchain Development Intern",
     employmentType: "Internship",
-    startDate: "2026",
-    endDate: "Present",
-    description: "",
-    responsibilities: [],
+    startDate: "February 2026",
+    endDate: "April 2026",
+    description:
+      "Developed blockchain-powered reward mechanisms and AI-integrated financial workflows within the Stellar ecosystem.",
+    responsibilities: [
+      "Built blockchain-powered reward mechanisms using the Stellar ecosystem.",
+      "Worked on AI-integrated financial applications that use blockchain incentives.",
+      "Collaborated on backend logic and blockchain transaction workflows.",
+    ],
     achievements: [],
-    technologies: [],
-    companyUrl: "",
+    technologies: ["Stellar", "Blockchain", "Backend Workflows"],
   },
   {
     id: "code-alpha-2025",
-    company: "Code Alpha",
-    role: "",
+    company: "Code Alpha, Pune",
+    role: "Blockchain Development Intern",
     employmentType: "Internship",
-    startDate: "2025",
-    endDate: "2025",
-    description: "",
-    responsibilities: [],
+    startDate: "July 2025",
+    endDate: "July 2025",
+    description:
+      "Built Solidity smart contracts and integrated wallet authentication into Web3 applications.",
+    responsibilities: [
+      "Developed Solidity smart contracts for decentralized applications.",
+      "Integrated MetaMask wallet authentication into Web3 applications.",
+    ],
     achievements: [],
-    technologies: [],
-    companyUrl: "",
+    technologies: ["Solidity", "MetaMask", "Web3"],
   },
   {
     id: "future-intern-2025",
-    company: "Future Intern",
-    role: "",
+    company: "Future Intern (Virtual)",
+    role: "Blockchain Development Intern",
     employmentType: "Internship",
-    startDate: "2025",
-    endDate: "2025",
-    description: "",
-    responsibilities: [],
+    startDate: "April 2025",
+    endDate: "August 2025",
+    description:
+      "Engineered Ethereum and Solidity projects with secure smart contract patterns across planning, testing, and deployment.",
+    responsibilities: [
+      "Developed Ethereum and Solidity projects, implementing smart contract functionality following security best practices.",
+      "Took part in project planning, testing, debugging, and deployment.",
+    ],
     achievements: [],
-    technologies: [],
-    companyUrl: "",
+    technologies: ["Ethereum", "Solidity", "Smart Contract Security"],
   },
 ];

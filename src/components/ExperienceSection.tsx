@@ -91,6 +91,7 @@ export function ExperienceSection({
 
   return (
     <section
+      id="experience"
       className="experience-section"
       data-experience-section
       onKeyDown={handleKeyDown}
@@ -211,48 +212,39 @@ export function ExperienceSection({
                   </div>
                 </div>
 
-                <p
-                  className={`experience-description${!currentExp.description ? " is-unconfigured" : ""}`}
-                >
-                  {currentExp.description ||
-                    "Summary pending — supply verified experience description in src/data/experiences.ts."}
-                </p>
+                {currentExp.description && (
+                  <p className="experience-description">
+                    {currentExp.description}
+                  </p>
+                )}
 
                 <div className="experience-columns">
-                  <div className="experience-col">
-                    <h4 className="experience-subhead">Key Responsibilities</h4>
-                    {currentExp.responsibilities.length > 0 ? (
+                  {currentExp.responsibilities.length > 0 && (
+                    <div className="experience-col">
+                      <h4 className="experience-subhead">Key Responsibilities</h4>
                       <ul className="experience-list">
                         {currentExp.responsibilities.map((item) => (
                           <li key={item}>{item}</li>
                         ))}
                       </ul>
-                    ) : (
-                      <p className="experience-empty-note">
-                        Configurable in <code>responsibilities[]</code>
-                      </p>
-                    )}
-                  </div>
+                    </div>
+                  )}
 
-                  <div className="experience-col">
-                    <h4 className="experience-subhead">Achievements</h4>
-                    {currentExp.achievements.length > 0 ? (
+                  {currentExp.achievements.length > 0 && (
+                    <div className="experience-col">
+                      <h4 className="experience-subhead">Achievements</h4>
                       <ul className="experience-list">
                         {currentExp.achievements.map((item) => (
                           <li key={item}>{item}</li>
                         ))}
                       </ul>
-                    ) : (
-                      <p className="experience-empty-note">
-                        Configurable in <code>achievements[]</code>
-                      </p>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="experience-tech-row">
-                  <h4 className="experience-subhead">Technologies & Tools</h4>
-                  {currentExp.technologies.length > 0 ? (
+                {currentExp.technologies.length > 0 && (
+                  <div className="experience-tech-row">
+                    <h4 className="experience-subhead">Technologies &amp; Tools</h4>
                     <ul className="experience-tech-list">
                       {currentExp.technologies.map((tech) => (
                         <li key={tech} className="experience-tech-chip">
@@ -260,12 +252,8 @@ export function ExperienceSection({
                         </li>
                       ))}
                     </ul>
-                  ) : (
-                    <p className="experience-empty-note">
-                      Configurable in <code>technologies[]</code>
-                    </p>
-                  )}
-                </div>
+                  </div>
+                )}
               </article>
             </div>
           )}

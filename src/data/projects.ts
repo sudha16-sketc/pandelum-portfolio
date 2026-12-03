@@ -3,62 +3,49 @@ export interface Project {
   title: string;
   category: string;
   description: string;
-  /** Path or URL to an MP4 / WebM 16:9 demo video (e.g. "/videos/learnquest.mp4"). */
   videoUrl: string;
-  /** Deployed live website URL. Leave empty until configured. */
   liveUrl: string;
-  /** GitHub repository URL. Leave empty until configured. */
   githubUrl: string;
-  /** Technologies used in this project. */
   technologies: string[];
 }
 
 /**
  * Centralized portfolio project configuration (single source of truth).
- * Add, edit, reorder, or remove entries here to update the infinite Projects carousel automatically.
- * Note: Video URLs, live deployment links, and repository URLs marked empty await your final URLs.
+ * Live URLs and repository URLs are omitted unless verified.
  */
 export const projects: Project[] = [
   {
-    id: "learnquest",
-    title: "LearnQuest",
-    category: "Portfolio Project · Configure category in src/data/projects.ts",
-    description: "",
+    id: "finwise-ai",
+    title: "FinWise AI",
+    category: "AI & Stellar Blockchain · Financial Advisory",
+    description:
+      "AI-powered financial advisory platform offering budgeting, savings recommendations, and financial planning, with on-chain reward tracking on Stellar.",
     videoUrl: "",
     liveUrl: "",
     githubUrl: "",
-    technologies: [],
+    technologies: ["React", "AI", "Stellar"],
   },
   {
     id: "shadow-ai",
     title: "Shadow AI",
-    category: "Portfolio Project · Configure category in src/data/projects.ts",
-    description: "",
-    videoUrl: "",
-    liveUrl: "",
-    githubUrl: "",
-    technologies: [],
-  },
-  {
-    id: "teleradiology-pacs",
-    title: "Teleradiology PACS",
-    category: "Portfolio Project · Configure category in src/data/projects.ts",
-    description: "",
-    videoUrl: "",
-    liveUrl: "",
-    githubUrl: "",
-    technologies: [],
-  },
-  {
-    id: "pendulum-portfolio",
-    title: "Maison Lune — Pendulum",
-    category: "Interactive 3D Web · Custom Physics",
+    category: "AI Security Assistant · Credential & PII Guard",
     description:
-      "Single-scene Three.js rigid-body pendulum, roof-detachment freefall, procedural floor fractures, and scroll-coupled mechanics.",
+      "AI-powered security assistant that detects API keys, credentials, personally identifiable information (PII), and confidential business data before submission to public AI tools.",
     videoUrl: "",
     liveUrl: "",
     githubUrl: "",
-    technologies: ["Next.js", "React", "TypeScript", "Three.js"],
+    technologies: ["React", "Node.js"],
+  },
+  {
+    id: "plantcare",
+    title: "PlantCare",
+    category: "Applied AI · Botanical Care Assistant",
+    description:
+      "AI plant care assistant using Google Gemini to generate recommendations from plant species, environment, and user input, with visual care guides and watering and nutrition reminders.",
+    videoUrl: "",
+    liveUrl: "",
+    githubUrl: "",
+    technologies: ["React", "Python", "Gemini AI"],
   },
 ];
 

@@ -61,7 +61,7 @@ a {
   --wipe-bottom: 100%;
   --wipe-x: 100%;
   position: relative;
-  min-height: 100svh;
+  min-height: 90svh;
   overflow: hidden;
   background: transparent;
   color: var(--paper);
@@ -184,7 +184,7 @@ a {
 
 @media (max-width: 700px) {
   .pendulum {
-    min-height: 100svh;
+    min-height: 90svh;
   }
   .pendulum-copy {
     top: 24%;
@@ -203,7 +203,7 @@ a {
 
 .about-section {
   position: relative;
-  min-height: 100svh;
+  min-height: 90svh;
   background: transparent;
   overflow: hidden;
   pointer-events: none;
@@ -215,7 +215,7 @@ a {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  padding: clamp(56px, 11vh, 120px) clamp(24px, 6vw, 80px) clamp(220px, 34svh, 340px);
+  padding: clamp(56px, 11vh, 80px) clamp(24px, 6vw, 80px) clamp(220px, 34svh, 340px);
   opacity: 0;
   transform: translateY(14px);
   transition: opacity 0.85s ease 0.12s, transform 0.85s ease 0.12s;
@@ -238,19 +238,18 @@ a {
 .about-heading {
   margin: 0 0 1.4rem;
   font-family: var(--font-anton), system-ui, sans-serif;
-  font-size: clamp(42px, 7.2vw, 108px);
+  font-size: clamp(42px, 7.2vw, 80px);
   line-height: 0.93;
   letter-spacing: 0.01em;
   text-transform: uppercase;
   color: #f5f2ea;
-  max-width: 14ch;
 }
 
 .about-body {
   margin: 0;
   font: 400 clamp(15px, 1.35vw, 18px)/1.65 system-ui, sans-serif;
   color: #8b857c;
-  max-width: 44ch;
+
 }
 
 .about-floor {
@@ -279,7 +278,7 @@ a {
 
 .projects-section {
   position: relative;
-  min-height: 100svh;
+  min-height: 90svh;
   padding: clamp(56px, 8vh, 96px) clamp(24px, 6vw, 80px) clamp(150px, 21svh, 210px);
   background: transparent;
   overflow: hidden;
@@ -618,7 +617,7 @@ a {
 /* Outer scroll height scales dynamically with --exp-steps (number of entries in experiences.ts) */
 .experience-section {
   position: relative;
-  height: calc(100svh + var(--exp-steps, 3) * 68svh);
+  height: calc((100svh + var(--exp-steps, 3) * 68svh) * 0.9);
   background: transparent;
   pointer-events: auto;
 }
@@ -1037,7 +1036,7 @@ a {
 
 .tech-section {
   position: relative;
-  height: 220svh;
+  height: 198svh;
   background: transparent;
   pointer-events: auto;
 }
@@ -1412,6 +1411,757 @@ a {
   padding: 3px 7px;
 }
 
+/* ─── Hall of Recognition (Mechanical Exhibition Archive) ───────────────────── */
+
+.hall-section {
+  position: relative;
+  min-height: 207svh;
+  border-top: 1px solid rgba(245, 242, 234, 0.08);
+  pointer-events: auto;
+}
+
+.hall-sticky {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  padding: clamp(20px, 3.6vh, 36px) clamp(20px, 5vw, 64px);
+  overflow: hidden;
+  pointer-events: auto;
+}
+
+.hall-inner {
+  width: 100%;
+  max-width: 1220px;
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.hall-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 18px;
+  flex-wrap: wrap;
+}
+
+.hall-kicker {
+  margin: 0 0 6px;
+  font: 600 11px/1.2 system-ui, -apple-system, sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8b857c;
+}
+
+.hall-phase-tag {
+  color: #f5f2ea;
+}
+
+.hall-section-title {
+  margin: 0;
+  font-family: var(--font-anton), "Anton", sans-serif;
+  font-size: clamp(32px, 4.8vw, 60px);
+  line-height: 0.94;
+  letter-spacing: 0.02em;
+  color: #f5f2ea;
+}
+
+.hall-controls {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+
+.hall-zone-tabs {
+  display: inline-flex;
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  background: rgba(20, 20, 22, 0.85);
+}
+
+.hall-zone-btn {
+  border: 0;
+  background: transparent;
+  color: #9e978d;
+  padding: 8px 14px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease;
+}
+
+.hall-zone-btn.is-active {
+  background: #e8e2d6;
+  color: #111111;
+}
+
+.hall-nav-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.hall-dots {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.hall-dot {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid rgba(245, 242, 234, 0.2);
+  background: rgba(22, 22, 24, 0.88);
+  color: #8f887d;
+  font: 600 10px/1 system-ui, sans-serif;
+  cursor: pointer;
+  transition: border-color 0.2s ease, color 0.2s ease, background-color 0.2s ease;
+}
+
+.hall-dot.is-active {
+  border-color: #f5f2ea;
+  background: #e8e2d6;
+  color: #111111;
+}
+
+.hall-nav-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.hall-nav-btn {
+  border: 1px solid rgba(245, 242, 234, 0.24);
+  background: rgba(20, 20, 22, 0.9);
+  color: #f5f2ea;
+  padding: 7px 12px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+  text-decoration: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.hall-nav-btn:hover:not(:disabled) {
+  border-color: #f5f2ea;
+  background: rgba(42, 40, 36, 0.95);
+}
+
+.hall-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+.hall-progress-track {
+  margin-top: 12px;
+  width: 100%;
+  height: 2px;
+  background: rgba(245, 242, 234, 0.1);
+}
+
+.hall-progress-fill {
+  height: 100%;
+  background: #e8e2d6;
+  transition: width 0.28s ease;
+}
+
+.hall-workspace {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 1.25fr 0.95fr;
+  gap: clamp(16px, 3vw, 36px);
+  align-items: center;
+  margin-top: 10px;
+}
+
+.hall-3d-stage {
+  width: 100%;
+  height: 100%;
+  min-height: 260px;
+  pointer-events: none;
+}
+
+.hall-panel-stage {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  min-width: 0;
+}
+
+.hall-panel {
+  width: 100%;
+  max-height: clamp(280px, 56svh, 460px);
+  overflow-y: auto;
+  background: rgba(18, 18, 20, 0.92);
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  padding: clamp(18px, 2.4vw, 26px);
+  opacity: 0;
+  transform: translateY(14px);
+  pointer-events: none;
+  transition: opacity 0.32s ease, transform 0.32s ease;
+}
+
+.hall-panel.is-open {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.hall-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border-bottom: 1px solid rgba(245, 242, 234, 0.12);
+  padding-bottom: 12px;
+}
+
+.hall-panel-index {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #9e978d;
+}
+
+.hall-panel-title {
+  margin: 0;
+  font-family: var(--font-anton), "Anton", sans-serif;
+  font-size: clamp(22px, 2.4vw, 30px);
+  line-height: 1.05;
+  color: #f5f2ea;
+}
+
+.hall-zone-badge {
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #e8e2d6;
+  border: 1px solid rgba(232, 226, 214, 0.35);
+  padding: 5px 8px;
+  white-space: nowrap;
+}
+
+.hall-meta-list {
+  margin: 14px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: 10px 16px;
+}
+
+.hall-meta-item dt {
+  font: 600 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8b857c;
+  margin-bottom: 3px;
+}
+
+.hall-meta-item dd {
+  margin: 0;
+  font: 500 13px/1.35 system-ui, sans-serif;
+  color: #f5f2ea;
+}
+
+.hall-panel-desc {
+  margin: 14px 0 0;
+  font: 400 13.5px/1.55 system-ui, sans-serif;
+  color: #c8c1b6;
+}
+
+.hall-actions {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.hall-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(245, 242, 234, 0.28);
+  background: transparent;
+  color: #f5f2ea;
+  padding: 9px 14px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.hall-action-btn.is-primary {
+  background: #e8e2d6;
+  border-color: #e8e2d6;
+  color: #111111;
+}
+
+.hall-action-btn:hover {
+  border-color: #f5f2ea;
+}
+
+.hall-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  background: rgba(8, 8, 10, 0.86);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.hall-modal-card {
+  width: min(920px, 100%);
+  max-height: 90svh;
+  background: #141416;
+  border: 1px solid rgba(245, 242, 234, 0.24);
+  display: flex;
+  flex-direction: column;
+}
+
+.hall-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 14px 18px;
+  border-bottom: 1px solid rgba(245, 242, 234, 0.14);
+  flex-wrap: wrap;
+}
+
+.hall-modal-title {
+  margin: 0;
+  font: 600 15px/1.25 system-ui, sans-serif;
+  color: #f5f2ea;
+}
+
+.hall-modal-sub {
+  margin: 4px 0 0;
+  font: 400 12px/1.2 system-ui, sans-serif;
+  color: #9e978d;
+}
+
+.hall-modal-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.hall-modal-body {
+  padding: 16px;
+  overflow: auto;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 300px;
+}
+
+.hall-modal-pdf {
+  width: 100%;
+  height: min(70svh, 640px);
+  border: 1px solid rgba(245, 242, 234, 0.12);
+  background: #0d0d0f;
+}
+
+.hall-modal-img {
+  max-width: 100%;
+  max-height: 70svh;
+  object-fit: contain;
+}
+
+.hall-pending-notice {
+  margin: 14px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgba(232, 226, 214, 0.25);
+  background: rgba(232, 226, 214, 0.06);
+  font: 500 12px/1.45 system-ui, sans-serif;
+  color: #d6cfc3;
+}
+
+/* ─── Persistent Industrial Top Navigation ──────────────────────────────────── */
+
+.site-nav {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  background: rgba(17, 17, 17, 0.78);
+  backdrop-filter: blur(8px);
+  border-bottom: 1px solid rgba(245, 242, 234, 0.1);
+  pointer-events: auto;
+}
+
+.site-nav-inner {
+  max-width: 1280px;
+  margin: 0 auto;
+  padding: 10px clamp(16px, 4vw, 48px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.site-nav-brand {
+  font-family: var(--font-anton), "Anton", sans-serif;
+  font-size: 16px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f5f2ea;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.site-nav-toggle {
+  display: none;
+  border: 1px solid rgba(245, 242, 234, 0.25);
+  background: rgba(24, 24, 26, 0.9);
+  color: #f5f2ea;
+  padding: 6px 12px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.site-nav-links {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.site-nav-link {
+  font: 500 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #b5aea3;
+  text-decoration: none;
+  transition: color 0.2s ease;
+}
+
+.site-nav-link:hover {
+  color: #f5f2ea;
+}
+
+.site-nav-resume {
+  border: 1px solid #e8e2d6;
+  background: #e8e2d6;
+  color: #111111;
+  padding: 7px 12px;
+  font: 700 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+/* ─── Hero Identity & Resume CTA ────────────────────────────────────────────── */
+
+.hero-identity-kicker {
+  margin: 0 0 10px;
+  font: 600 11px/1.3 system-ui, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #8b857c;
+}
+
+.hero-actions {
+  margin-top: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  pointer-events: auto;
+}
+
+.hero-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(245, 242, 234, 0.34);
+  background: rgba(17, 17, 17, 0.72);
+  color: #f5f2ea;
+  padding: 10px 18px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  text-decoration: none;
+  transition: border-color 0.2s ease, background-color 0.2s ease;
+}
+
+.hero-action-btn.is-primary {
+  background: #e8e2d6;
+  border-color: #e8e2d6;
+  color: #111111;
+}
+
+.hero-action-btn:hover {
+  border-color: #f5f2ea;
+}
+
+/* ─── About Education Card ──────────────────────────────────────────────────── */
+
+.about-education {
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 1px solid rgba(245, 242, 234, 0.14);
+}
+
+.about-edu-kicker {
+  display: block;
+  margin-bottom: 10px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #8b857c;
+}
+
+.about-edu-card {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+
+.about-edu-main {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about-edu-degree {
+  font: 600 15px/1.3 system-ui, sans-serif;
+  color: #f5f2ea;
+}
+
+.about-edu-school,
+.about-edu-duration {
+  font: 500 12px/1.3 system-ui, sans-serif;
+  color: #a9a297;
+}
+
+/* ─── Mechanical Contact Communication Terminal ─────────────────────────────── */
+
+.contact-section {
+  position: relative;
+  min-height: 108svh;
+  border-top: 1px solid rgba(245, 242, 234, 0.08);
+  pointer-events: auto;
+}
+
+.contact-sticky {
+  position: sticky;
+  top: 0;
+  min-height: 100svh;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 72px clamp(20px, 5vw, 64px) 36px;
+  pointer-events: auto;
+}
+
+.contact-inner {
+  width: 100%;
+  max-width: 1220px;
+  margin: 0 auto;
+}
+
+.contact-kicker {
+  margin: 0 0 6px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8b857c;
+}
+
+.contact-status-tag {
+  color: #f5f2ea;
+}
+
+.contact-section-title {
+  margin: 0;
+  font-family: var(--font-anton), "Anton", sans-serif;
+  font-size: clamp(34px, 5vw, 64px);
+  line-height: 0.94;
+  color: #f5f2ea;
+}
+
+.contact-workspace {
+  margin-top: 22px;
+  display: grid;
+  grid-template-columns: 0.8fr 1.2fr;
+  gap: clamp(20px, 3vw, 40px);
+  align-items: center;
+}
+
+.contact-3d-stage {
+  width: 100%;
+  min-height: 300px;
+  pointer-events: none;
+}
+
+.contact-console {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 18px;
+  background: rgba(18, 18, 20, 0.92);
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  padding: clamp(18px, 2.5vw, 28px);
+}
+
+.contact-name {
+  margin: 0;
+  font-family: var(--font-anton), "Anton", sans-serif;
+  font-size: 26px;
+  color: #f5f2ea;
+}
+
+.contact-role,
+.contact-location {
+  margin: 4px 0 0;
+  font: 500 13px/1.35 system-ui, sans-serif;
+  color: #a9a297;
+}
+
+.contact-details {
+  margin: 14px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 10px 18px;
+}
+
+.contact-detail-row dt {
+  font: 600 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: #8b857c;
+  margin-bottom: 3px;
+}
+
+.contact-detail-row dd {
+  margin: 0;
+  font: 500 13px/1.3 system-ui, sans-serif;
+}
+
+.contact-detail-row a {
+  color: #f5f2ea;
+  text-decoration: none;
+}
+
+.contact-action-grid {
+  margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.contact-action-btn {
+  border: 1px solid rgba(245, 242, 234, 0.25);
+  background: rgba(26, 26, 28, 0.9);
+  color: #f5f2ea;
+  padding: 8px 13px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  text-decoration: none;
+}
+
+.contact-action-btn.is-primary {
+  background: #e8e2d6;
+  border-color: #e8e2d6;
+  color: #111111;
+}
+
+.contact-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 14px;
+  border-top: 1px solid rgba(245, 242, 234, 0.12);
+}
+
+.contact-form-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.contact-label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font: 600 10px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #9e978d;
+}
+
+.contact-input {
+  width: 100%;
+  border: 1px solid rgba(245, 242, 234, 0.2);
+  background: #111113;
+  color: #f5f2ea;
+  padding: 9px 11px;
+  font: 400 13px/1.4 system-ui, sans-serif;
+}
+
+.contact-textarea {
+  resize: vertical;
+  min-height: 84px;
+}
+
+.contact-feedback {
+  margin: 0;
+  font: 500 12px/1.4 system-ui, sans-serif;
+}
+
+.contact-feedback.is-error {
+  color: #f0a899;
+}
+
+.contact-feedback.is-status {
+  color: #d7e2cc;
+}
+
+.contact-submit-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.contact-submit-btn {
+  border: 1px solid #e8e2d6;
+  background: #e8e2d6;
+  color: #111111;
+  padding: 10px 18px;
+  font: 700 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.contact-fallback-note {
+  font: 400 11.5px/1.3 system-ui, sans-serif;
+  color: #8b857c;
+}
+
 /* ─── Extensible Downstream Docking Slot ────────────────────────────────────── */
 
 .portfolio-exit-dock {
@@ -1565,6 +2315,63 @@ a {
     max-height: clamp(190px, 32svh, 255px);
     padding: 12px 14px;
   }
+  .hall-sticky {
+    padding: 16px 16px 18px;
+  }
+  .hall-controls {
+    align-items: flex-start;
+    width: 100%;
+  }
+  .hall-workspace {
+    grid-template-columns: 1fr;
+    grid-template-rows: 1fr auto;
+    gap: 10px;
+    align-items: stretch;
+  }
+  .hall-3d-stage {
+    min-height: 200px;
+  }
+  .hall-panel-stage {
+    align-items: flex-start;
+  }
+  .hall-panel {
+    max-height: clamp(185px, 33svh, 250px);
+    padding: 14px;
+  }
+  .site-nav-toggle {
+    display: inline-flex;
+  }
+  .site-nav-links {
+    display: none;
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    background: rgba(17, 17, 17, 0.96);
+    border-bottom: 1px solid rgba(245, 242, 234, 0.14);
+    padding: 14px 18px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .site-nav-links.is-open {
+    display: flex;
+  }
+  .contact-workspace {
+    grid-template-columns: 1fr;
+  }
+  .contact-3d-stage {
+    min-height: 180px;
+  }
+  .contact-form-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) and (min-width: 701px) {
+  .hall-workspace {
+    grid-template-columns: 1fr 1fr;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1584,6 +2391,12 @@ a {
   .tech-dot,
   .tech-nav-btn,
   .tech-module-tab,
+  .hall-zone-btn,
+  .hall-dot,
+  .hall-nav-btn,
+  .hall-progress-fill,
+  .hall-panel,
+  .hall-action-btn,
   .portfolio-exit-dock {
     transition: none;
   }

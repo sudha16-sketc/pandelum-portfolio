@@ -15,7 +15,12 @@ export type PendulumState =
   | "REACTOR_ACTIVATE"
   | "REACTOR_ACTIVE"
   | "REACTOR_EXIT"
-  | "REACTOR_COMPLETE";
+  | "REACTOR_COMPLETE"
+  | "HALL_ENTRY"
+  | "HALL_ACTIVE"
+  | "HALL_EXIT"
+  | "HALL_COMPLETE"
+  | "CONTACT_ACTIVE";
 
 export type CheckpointVisualState =
   | "inactive"
@@ -42,6 +47,19 @@ export interface ExperienceEngineSnapshot {
   exiting: boolean;
   /** Normalized ball horizontal position along the track (0 -> 1). */
   ballProgress: number;
+}
+
+export type HallZone = "certifications" | "achievements";
+
+export interface HallEngineSnapshot {
+  /** Operational phase inside The Hall of Recognition. */
+  phase: "idle" | "entering" | "active" | "exiting" | "complete";
+  /** Currently active exhibition zone. */
+  zone: HallZone;
+  /** Currently focused exhibit index within the active zone. */
+  activeIndex: number;
+  /** True when the exhibition information panel should be revealed. */
+  panelVisible: boolean;
 }
 
 export interface ReactorEngineSnapshot {
@@ -90,6 +108,10 @@ export type PendulumOptions = {
   experiencesCount?: number;
   /** Dynamic number of Technical Expertise reactor modules driven from src/data/skills.ts. */
   skillsCount?: number;
+  /** Dynamic number of verified certifications driven from src/data/certifications.ts. */
+  certificationsCount?: number;
+  /** Dynamic number of verified achievements driven from src/data/achievements.ts. */
+  achievementsCount?: number;
   /** Tunable horizontal rolling speed ceiling along the Experience track (world units / s). */
   trackMaxSpeed?: number;
   /** Tunable rolling acceleration toward checkpoint target along Experience rail. */
@@ -114,6 +136,10 @@ export type PendulumOptions = {
   onReactorUpdate?: (snapshot: ReactorEngineSnapshot) => void;
   /** Called cleanly after ball exits the Engineering Reactor tunnel (extensible hook for next section). */
   onReactorExit?: () => void;
+  /** Called when The Hall of Recognition state changes meaningfully. */
+  onHallUpdate?: (snapshot: HallEngineSnapshot) => void;
+  /** Called cleanly after ball exits The Hall of Recognition vault corridor. */
+  onHallExit?: () => void;
 };
 
 export interface PendulumInstance {
@@ -122,6 +148,10 @@ export interface PendulumInstance {
   goToExperience(index: number): void;
   /** Independently activates a technical module category inside the Engineering Reactor. */
   selectSkillCategory(index: number): void;
+  /** Switches active exhibition zone inside The Hall of Recognition. */
+  selectHallZone(zone: HallZone): void;
+  /** Selects an exhibit inside the active Hall of Recognition zone. */
+  selectHallExhibit(index: number): void;
   update(options?: Partial<PendulumOptions>): void;
   destroy(): void;
 }

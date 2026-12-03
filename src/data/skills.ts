@@ -1,291 +1,110 @@
 export interface Skill {
   id: string;
   name: string;
-  description?: string;
-  /** IDs matching verified entries in src/data/projects.ts */
+  /** Optional proficiency indicator so basic/foundational skills are never overstated. */
+  level?: "Core" | "Basic" | "Foundational";
   projectIds?: string[];
-  /**
-   * True when directly verified in existing repository source files or confirmed project data.
-   * False marks candidate entries retained cleanly for owner confirmation without fabricated claims.
-   */
-  verified?: boolean;
+  description?: string;
 }
 
 export interface SkillCategory {
   id: string;
   title: string;
-  description?: string;
+  description: string;
   skills: Skill[];
 }
 
 /**
- * Centralized Technical Expertise configuration (single source of truth).
- *
- * Adding, editing, reordering, or removing categories or skills here dynamically
- * updates the 3D Engineering Reactor module geometry, radial spacing, controls,
- * and technical information panels without modifying component or engine code.
+ * Centralized Technical Expertise configuration for the Engineering Reactor.
  */
 export const skillCategories: SkillCategory[] = [
   {
     id: "programming-languages",
     title: "Programming Languages",
     description:
-      "Core languages used across interactive web applications and candidate systems development.",
+      "Core languages used across smart contracts, full-stack web applications, AI tooling, and systems programming.",
+    skills: [
+      { id: "javascript", name: "JavaScript", level: "Core" },
+      { id: "solidity", name: "Solidity", level: "Core" },
+      { id: "python", name: "Python", level: "Core", projectIds: ["plantcare"] },
+      { id: "rust", name: "Rust", level: "Core" },
+    ],
+  },
+  {
+    id: "frontend-backend",
+    title: "Frontend & Backend",
+    description:
+      "Web interface and server-side application stack powering responsive UIs and backend APIs.",
     skills: [
       {
-        id: "typescript",
-        name: "TypeScript",
-        description:
-          "Strict static typing across Next.js components, data schemas, and engine interfaces.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
+        id: "react",
+        name: "React",
+        level: "Core",
+        projectIds: ["finwise-ai", "shadow-ai", "plantcare"],
       },
+      { id: "html", name: "HTML", level: "Core" },
+      { id: "css", name: "CSS", level: "Core" },
       {
-        id: "javascript",
-        name: "JavaScript",
-        description:
-          "Browser runtime physics, Three.js WebGL scene orchestration, and DOM event handling.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
+        id: "nodejs",
+        name: "Node.js",
+        level: "Core",
+        projectIds: ["shadow-ai"],
       },
-      {
-        id: "python",
-        name: "Python",
-        verified: false,
-      },
-      {
-        id: "java",
-        name: "Java",
-        verified: false,
-      },
+      { id: "express", name: "Express", level: "Core" },
     ],
   },
   {
     id: "blockchain-smart-contracts",
     title: "Blockchain & Smart Contracts",
     description:
-      "Blockchain development domain backed by active internship focus; individual tool entries await project assignment.",
+      "Decentralized application engineering, contract security practices, token standards, and wallet integration.",
     skills: [
-      {
-        id: "solidity",
-        name: "Solidity",
-        verified: false,
-      },
-      {
-        id: "ethereum",
-        name: "Ethereum",
-        verified: false,
-      },
-      {
-        id: "foundry",
-        name: "Foundry",
-        verified: false,
-      },
-      {
-        id: "hardhat",
-        name: "Hardhat",
-        verified: false,
-      },
-      {
-        id: "openzeppelin",
-        name: "OpenZeppelin",
-        verified: false,
-      },
-      {
-        id: "hyperledger",
-        name: "Hyperledger",
-        verified: false,
-      },
-      {
-        id: "corda",
-        name: "Corda",
-        verified: false,
-      },
-      {
-        id: "web3-dev",
-        name: "Web3 Development",
-        verified: false,
-      },
+      { id: "ethereum", name: "Ethereum", level: "Core" },
+      { id: "solidity-contracts", name: "Solidity", level: "Core" },
+      { id: "hardhat", name: "Hardhat", level: "Core" },
+      { id: "ethersjs", name: "Ethers.js", level: "Core" },
+      { id: "erc20", name: "ERC-20", level: "Core" },
+      { id: "nfts", name: "NFTs", level: "Core" },
     ],
   },
   {
-    id: "frontend-development",
-    title: "Frontend Development",
+    id: "databases",
+    title: "Databases",
     description:
-      "Interactive interfaces, responsive layout architecture, and real-time WebGL graphics verified in this portfolio.",
+      "Relational and document data storage used across full-stack applications.",
     skills: [
-      {
-        id: "react",
-        name: "React",
-        description:
-          "Component architecture, hooks, and synchronized canvas-to-DOM state coordination.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
-      },
-      {
-        id: "nextjs",
-        name: "Next.js",
-        description:
-          "App Router application architecture, static optimization, and Google font loading.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
-      },
-      {
-        id: "threejs",
-        name: "Three.js",
-        description:
-          "Persistent multi-stage WebGL physics simulation, lighting rig, and procedural geometry.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
-      },
-      {
-        id: "html",
-        name: "HTML",
-        description:
-          "Semantic accessible document markup and native HTML5 video integration.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
-      },
-      {
-        id: "css",
-        name: "CSS",
-        description:
-          "Custom properties, clip-path transitions, sticky scroll stages, and responsive layouts.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
-      },
+      { id: "postgresql", name: "PostgreSQL", level: "Core" },
+      { id: "mongodb", name: "MongoDB", level: "Core" },
     ],
   },
   {
-    id: "backend-development",
-    title: "Backend Development",
+    id: "foundational-exposure",
+    title: "Foundational Exposure",
     description:
-      "Configurable backend runtime and data persistence stack entries.",
+      "Introductory and conceptual familiarity across systems, analytics, and Web3 economics.",
     skills: [
+      { id: "go-basic", name: "Go — Basic", level: "Basic" },
+      { id: "power-bi", name: "Power BI", level: "Foundational" },
       {
-        id: "nodejs",
-        name: "Node.js",
-        description:
-          "Server runtime powering the Next.js build tooling and local application execution.",
-        projectIds: ["pendulum-portfolio"],
-        verified: true,
+        id: "distributed-systems",
+        name: "Distributed Systems",
+        level: "Foundational",
       },
-      {
-        id: "expressjs",
-        name: "Express.js",
-        verified: false,
-      },
-      {
-        id: "fastify",
-        name: "Fastify",
-        verified: false,
-      },
-      {
-        id: "rest-apis",
-        name: "REST APIs",
-        verified: false,
-      },
-      {
-        id: "postgresql",
-        name: "PostgreSQL",
-        verified: false,
-      },
-      {
-        id: "prisma",
-        name: "Prisma",
-        verified: false,
-      },
-      {
-        id: "mongodb",
-        name: "MongoDB",
-        verified: false,
-      },
+      { id: "tokenomics", name: "Tokenomics", level: "Foundational" },
+      { id: "defi", name: "DeFi", level: "Foundational" },
     ],
   },
   {
-    id: "systems-infrastructure",
-    title: "Systems & Infrastructure",
+    id: "devops-infrastructure",
+    title: "DevOps & Infrastructure",
     description:
-      "Configurable systems engineering, containerization, and operational tooling.",
+      "Version control and foundational containerization and delivery workflow tooling.",
     skills: [
-      {
-        id: "rust",
-        name: "Rust",
-        verified: false,
-      },
-      {
-        id: "tokio",
-        name: "Tokio",
-        verified: false,
-      },
-      {
-        id: "axum",
-        name: "Axum",
-        verified: false,
-      },
-      {
-        id: "docker",
-        name: "Docker",
-        verified: false,
-      },
-      {
-        id: "linux",
-        name: "Linux",
-        verified: false,
-      },
-      {
-        id: "git",
-        name: "Git",
-        verified: false,
-      },
-      {
-        id: "cicd",
-        name: "CI/CD",
-        verified: false,
-      },
-    ],
-  },
-  {
-    id: "security-developer-tools",
-    title: "Security & Developer Tools",
-    description:
-      "Configurable auditing, inspection, and workflow verification tools.",
-    skills: [
-      {
-        id: "github",
-        name: "GitHub",
-        verified: false,
-      },
-      {
-        id: "foundry-testing",
-        name: "Foundry Testing",
-        verified: false,
-      },
-      {
-        id: "slither",
-        name: "Slither",
-        verified: false,
-      },
-      {
-        id: "postman",
-        name: "Postman",
-        verified: false,
-      },
-      {
-        id: "wireshark",
-        name: "Wireshark",
-        verified: false,
-      },
-      {
-        id: "burp-suite",
-        name: "Burp Suite",
-        verified: false,
-      },
-      {
-        id: "sqlmap",
-        name: "SQLMap",
-        verified: false,
-      },
+      { id: "git", name: "Git", level: "Core" },
+      { id: "github", name: "GitHub", level: "Core" },
+      { id: "docker-basic", name: "Docker — Basic", level: "Basic" },
+      { id: "kubernetes-basic", name: "Kubernetes — Basic", level: "Basic" },
+      { id: "cicd-basic", name: "CI/CD — Basic", level: "Basic" },
     ],
   },
 ];
