@@ -10,11 +10,22 @@ export type PendulumState =
   | "PROJECTS_TO_EXPERIENCE"
   | "EXPERIENCE_TIMELINE"
   | "EXPERIENCE_EXIT"
-  | "EXPERIENCE_COMPLETE";
+  | "EXPERIENCE_COMPLETE"
+  | "CALIBRATION_CHAMBER"
+  | "REACTOR_ACTIVATE"
+  | "REACTOR_ACTIVE"
+  | "REACTOR_EXIT"
+  | "REACTOR_COMPLETE";
 
 export type CheckpointVisualState =
   | "inactive"
   | "approaching"
+  | "active"
+  | "completed";
+
+export type ModuleVisualState =
+  | "inactive"
+  | "activating"
   | "active"
   | "completed";
 
@@ -31,6 +42,17 @@ export interface ExperienceEngineSnapshot {
   exiting: boolean;
   /** Normalized ball horizontal position along the track (0 -> 1). */
   ballProgress: number;
+}
+
+export interface ReactorEngineSnapshot {
+  /** Operational phase: chamber calibration, reactor activating/active, shutdown/exited. */
+  phase: "idle" | "calibrating" | "activating" | "operational" | "exiting" | "complete";
+  /** Currently active technical module category index (-1 while shut down). */
+  activeCategoryIndex: number;
+  /** Dynamic module state array matching skillsCount. */
+  moduleStates: ModuleVisualState[];
+  /** True when module information panel should rise into readable position. */
+  panelVisible: boolean;
 }
 
 export type PendulumQuestion = string | { text: string; link?: string };
@@ -66,6 +88,8 @@ export type PendulumOptions = {
   rollGravity?: number;
   /** Dynamic number of Experience checkpoints driven from src/data/experiences.ts. */
   experiencesCount?: number;
+  /** Dynamic number of Technical Expertise reactor modules driven from src/data/skills.ts. */
+  skillsCount?: number;
   /** Tunable horizontal rolling speed ceiling along the Experience track (world units / s). */
   trackMaxSpeed?: number;
   /** Tunable rolling acceleration toward checkpoint target along Experience rail. */
@@ -82,16 +106,22 @@ export type PendulumOptions = {
   onProjectsReveal?: (revealed: boolean) => void;
   /** Called when Projects showcase retracts right toward Experience (true) or restores (false). */
   onProjectsRetract?: (retracted: boolean) => void;
-  /** Called when Experience track/checkpoint states update meaningfully (avoiding per-frame churn). */
+  /** Called when Experience track/checkpoint states update meaningfully. */
   onExperienceUpdate?: (snapshot: ExperienceEngineSnapshot) => void;
-  /** Called cleanly after ball enters the right-side exit tunnel (extensible hook for future sections). */
+  /** Called cleanly after ball enters the Experience exit tunnel. */
   onExperienceExit?: () => void;
+  /** Called when Calibration Chamber / Engineering Reactor state changes meaningfully. */
+  onReactorUpdate?: (snapshot: ReactorEngineSnapshot) => void;
+  /** Called cleanly after ball exits the Engineering Reactor tunnel (extensible hook for next section). */
+  onReactorExit?: () => void;
 };
 
 export interface PendulumInstance {
   getState(): PendulumState;
   /** Smoothly scrolls page to bring the specified Experience checkpoint into active detent. */
   goToExperience(index: number): void;
+  /** Independently activates a technical module category inside the Engineering Reactor. */
+  selectSkillCategory(index: number): void;
   update(options?: Partial<PendulumOptions>): void;
   destroy(): void;
 }

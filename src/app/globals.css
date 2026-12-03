@@ -627,6 +627,7 @@ a {
   --cp-x: 50%;
   position: sticky;
   top: 0;
+  z-index: 4;
   height: 100svh;
   overflow: hidden;
   padding: clamp(22px, 4vh, 46px) clamp(24px, 6vw, 80px) clamp(18px, 3vh, 28px);
@@ -1032,6 +1033,385 @@ a {
   color: #6b665f;
 }
 
+/* ─── Technical Expertise — The Engineering Reactor ─────────────────────────── */
+
+.tech-section {
+  position: relative;
+  height: 220svh;
+  background: transparent;
+  pointer-events: auto;
+}
+
+.tech-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 4;
+  height: 100svh;
+  overflow: hidden;
+  padding: clamp(22px, 3.8vh, 44px) clamp(24px, 5.5vw, 72px) clamp(18px, 3vh, 28px);
+  display: flex;
+  flex-direction: column;
+}
+
+.tech-inner {
+  position: relative;
+  z-index: 4;
+  max-width: 1180px;
+  width: 100%;
+  height: 100%;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.tech-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 12px;
+  margin-bottom: 14px;
+  border-bottom: 1px solid rgba(245, 242, 234, 0.11);
+}
+
+.tech-kicker {
+  margin: 0 0 6px;
+  font: 600 11px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  color: #77726b;
+}
+
+.tech-phase-tag {
+  color: #d6cfc4;
+}
+
+.tech-section-title {
+  margin: 0;
+  font-family: var(--font-anton), system-ui, sans-serif;
+  font-size: clamp(28px, 4vw, 54px);
+  line-height: 0.96;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #f5f2ea;
+}
+
+.tech-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.tech-progress-dots {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+
+.tech-dot {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 30px;
+  height: 28px;
+  padding: 0 7px;
+  background: #171614;
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  color: #6b665f;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  cursor: pointer;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
+}
+
+.tech-dot.state-activating {
+  border-color: rgba(232, 226, 214, 0.55);
+  color: #c2bbb0;
+}
+
+.tech-dot.state-active {
+  background: #f5f2ea;
+  border-color: #f5f2ea;
+  color: #111111;
+}
+
+.tech-dot.state-completed {
+  background: #24221f;
+  border-color: rgba(245, 242, 234, 0.28);
+  color: #a8a196;
+}
+
+.tech-nav-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.tech-nav-btn {
+  appearance: none;
+  background: transparent;
+  color: #f5f2ea;
+  border: 1px solid rgba(245, 242, 234, 0.28);
+  padding: 8px 13px;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: background-color 0.2s ease, color 0.2s ease, border-color 0.2s ease, opacity 0.2s ease;
+}
+
+.tech-nav-btn:hover:not(:disabled),
+.tech-nav-btn:focus-visible:not(:disabled) {
+  background: #f5f2ea;
+  color: #111111;
+  border-color: #f5f2ea;
+  outline: none;
+}
+
+.tech-nav-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+/* Direct Module Tabs (auto-adapts to any number of categories in src/data/skills.ts) */
+.tech-module-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: clamp(14px, 2.2vh, 22px);
+}
+
+.tech-module-tab {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: rgba(20, 19, 17, 0.88);
+  border: 1px solid rgba(245, 242, 234, 0.14);
+  color: #77726b;
+  font: 600 11px/1 system-ui, sans-serif;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  cursor: pointer;
+  transition: border-color 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+}
+
+.tech-module-tab:hover,
+.tech-module-tab:focus-visible {
+  border-color: rgba(245, 242, 234, 0.45);
+  color: #e8e2d6;
+  outline: none;
+}
+
+.tech-module-tab.state-activating {
+  border-color: #9f9587;
+  color: #e8e2d6;
+}
+
+.tech-module-tab.state-active {
+  background: #23211d;
+  border-color: #f5f2ea;
+  color: #f5f2ea;
+}
+
+.tech-module-tab.state-completed {
+  border-color: rgba(245, 242, 234, 0.24);
+  color: #9b958c;
+}
+
+.module-tab-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+  color: #8b857c;
+}
+
+.module-tab-led {
+  width: 6px;
+  height: 6px;
+  background: #3a3631;
+}
+
+.tech-module-tab.state-activating .module-tab-led {
+  background: #b3a898;
+}
+
+.tech-module-tab.state-active .module-tab-led {
+  background: #f5f2ea;
+}
+
+.tech-module-tab.state-completed .module-tab-led {
+  background: #6e685f;
+}
+
+/* Split Workspace: Unobstructed 3D Reactor Canvas Stage (Left) + Metallic Panel (Right) */
+.tech-workspace {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
+  gap: clamp(20px, 3vw, 48px);
+  align-items: center;
+}
+
+.tech-reactor-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  pointer-events: none;
+}
+
+.tech-panel-stage {
+  position: relative;
+  width: 100%;
+  display: flex;
+  align-items: center;
+}
+
+.tech-panel {
+  width: 100%;
+  background: rgba(18, 17, 15, 0.94);
+  border: 1px solid rgba(245, 242, 234, 0.22);
+  border-left: 3px solid #9f9587;
+  padding: clamp(18px, 2.5vh, 26px) clamp(18px, 2.4vw, 28px);
+  max-height: clamp(290px, 56svh, 500px);
+  overflow-y: auto;
+  transform: translate3d(28px, 0, 0);
+  opacity: 0;
+  pointer-events: none;
+  transition: transform 0.36s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.24s ease;
+}
+
+.tech-panel.is-open {
+  transform: translate3d(0, 0, 0);
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.tech-panel-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  margin-bottom: 12px;
+  border-bottom: 1px solid rgba(245, 242, 234, 0.1);
+}
+
+.tech-panel-index {
+  display: block;
+  margin-bottom: 4px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #77726b;
+}
+
+.tech-panel-title {
+  margin: 0;
+  font-family: var(--font-anton), system-ui, sans-serif;
+  font-size: clamp(22px, 2.6vw, 34px);
+  line-height: 1;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #f5f2ea;
+}
+
+.tech-panel-count {
+  border: 1px solid rgba(245, 242, 234, 0.18);
+  padding: 5px 10px;
+  font: 600 10px/1 system-ui, sans-serif;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #a8a196;
+  white-space: nowrap;
+}
+
+.tech-panel-desc {
+  margin: 0 0 14px;
+  font: 400 clamp(13px, 1.05vw, 15px)/1.5 system-ui, sans-serif;
+  color: #9b958c;
+}
+
+.tech-skill-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.tech-skill-item {
+  border: 1px solid rgba(245, 242, 234, 0.12);
+  background: #141311;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.tech-skill-item.is-verified {
+  border-color: rgba(245, 242, 234, 0.24);
+  background: #191815;
+}
+
+.tech-skill-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.tech-skill-name {
+  font: 600 13px/1.2 system-ui, sans-serif;
+  letter-spacing: 0.04em;
+  color: #f5f2ea;
+}
+
+.tech-skill-status {
+  font: 600 9px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #77726b;
+  border: 1px solid rgba(245, 242, 234, 0.12);
+  padding: 3px 6px;
+  white-space: nowrap;
+}
+
+.tech-skill-desc {
+  margin: 0;
+  font: 400 12px/1.45 system-ui, sans-serif;
+  color: #a8a196;
+}
+
+.tech-skill-projects {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.tech-proj-label {
+  font: 600 9px/1 system-ui, sans-serif;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #77726b;
+}
+
+.tech-proj-ref {
+  font: 600 10px/1 system-ui, sans-serif;
+  color: #e8e2d6;
+  background: #23211d;
+  border: 1px solid rgba(245, 242, 234, 0.2);
+  padding: 3px 7px;
+}
+
 /* ─── Extensible Downstream Docking Slot ────────────────────────────────────── */
 
 .portfolio-exit-dock {
@@ -1074,12 +1454,14 @@ a {
 /* ─── Experience Responsive Rules ───────────────────────────────────────────── */
 
 @media (max-width: 900px) {
-  .experience-header {
+  .experience-header,
+  .tech-header {
     flex-direction: column;
     align-items: flex-start;
     gap: 12px;
   }
-  .experience-controls {
+  .experience-controls,
+  .tech-controls {
     width: 100%;
     justify-content: space-between;
   }
@@ -1096,6 +1478,9 @@ a {
   }
   .station-years {
     display: none;
+  }
+  .tech-skill-grid {
+    grid-template-columns: 1fr;
   }
 }
 
@@ -1138,6 +1523,48 @@ a {
   .station-company {
     font-size: 9px;
   }
+
+  /* Mobile Engineering Reactor adapts vertically: prominent panel above + centered compact 3D reactor below */
+  .tech-sticky {
+    padding: 16px 14px 12px;
+  }
+  .tech-header {
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .tech-module-bar {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    padding-bottom: 4px;
+    margin-bottom: 8px;
+    scrollbar-width: none;
+  }
+  .tech-module-bar::-webkit-scrollbar {
+    display: none;
+  }
+  .tech-module-tab {
+    flex-shrink: 0;
+    padding: 6px 10px;
+    font-size: 10px;
+  }
+  .tech-workspace {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 12px;
+    align-items: stretch;
+  }
+  .tech-panel-stage {
+    align-items: flex-start;
+  }
+  .tech-reactor-stage {
+    flex: 1 1 auto;
+    min-height: 220px;
+  }
+  .tech-panel {
+    max-height: clamp(190px, 32svh, 255px);
+    padding: 12px 14px;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1153,6 +1580,10 @@ a {
   .experience-dot,
   .experience-nav-btn,
   .experience-station-tag,
+  .tech-panel,
+  .tech-dot,
+  .tech-nav-btn,
+  .tech-module-tab,
   .portfolio-exit-dock {
     transition: none;
   }

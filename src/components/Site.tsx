@@ -8,15 +8,18 @@ import {
 } from "react";
 import { SITE } from "@/data/site";
 import { experiences } from "@/data/experiences";
+import { skillCategories } from "@/data/skills";
 import { PendulumHero } from "@/components/PendulumHero";
 import { AboutSection } from "@/components/AboutSection";
 import { ProjectsSection } from "@/components/ProjectsSection";
 import { ExperienceSection } from "@/components/ExperienceSection";
+import { TechnicalExpertiseSection } from "@/components/TechnicalExpertiseSection";
 import { createPendulum } from "@/lib/pendulum/engine";
 import type {
   ExperienceEngineSnapshot,
   PendulumInstance,
   PendulumState,
+  ReactorEngineSnapshot,
 } from "@/lib/pendulum/engine";
 
 const INITIAL_EXP_SNAPSHOT: ExperienceEngineSnapshot = {
@@ -26,6 +29,13 @@ const INITIAL_EXP_SNAPSHOT: ExperienceEngineSnapshot = {
   trackAssembly: 0,
   exiting: false,
   ballProgress: 0,
+};
+
+const INITIAL_REACTOR_SNAPSHOT: ReactorEngineSnapshot = {
+  phase: "idle",
+  activeCategoryIndex: 0,
+  moduleStates: skillCategories.map(() => "inactive"),
+  panelVisible: false,
 };
 
 export function Site() {
@@ -43,7 +53,10 @@ export function Site() {
     snapshot: INITIAL_EXP_SNAPSHOT,
     displayIndex: 0,
   });
-  const [exitedExperience, setExitedExperience] = useState(false);
+  const [reactorSnapshot, setReactorSnapshot] = useState<ReactorEngineSnapshot>(
+    INITIAL_REACTOR_SNAPSHOT
+  );
+  const [exitedPortfolioStage, setExitedPortfolioStage] = useState(false);
 
   useEffect(() => {
     if (!pageRef.current) return;
@@ -58,7 +71,12 @@ export function Site() {
         nextState === "PROJECTS_TO_EXPERIENCE" ||
         nextState === "EXPERIENCE_TIMELINE" ||
         nextState === "EXPERIENCE_EXIT" ||
-        nextState === "EXPERIENCE_COMPLETE"
+        nextState === "EXPERIENCE_COMPLETE" ||
+        nextState === "CALIBRATION_CHAMBER" ||
+        nextState === "REACTOR_ACTIVATE" ||
+        nextState === "REACTOR_ACTIVE" ||
+        nextState === "REACTOR_EXIT" ||
+        nextState === "REACTOR_COMPLETE"
       ) {
         setAboutRevealed(true);
       } else if (nextState === "SWINGING") {
@@ -66,22 +84,23 @@ export function Site() {
         setProjectsRevealed(false);
         setProjectsRetracted(false);
         setExpActive(false);
-        setExitedExperience(false);
+        setExitedPortfolioStage(false);
       }
 
       if (nextState === "EXPERIENCE_TIMELINE") {
         setExpActive(true);
-        setExitedExperience(false);
-      } else if (nextState === "EXPERIENCE_COMPLETE") {
+        setExitedPortfolioStage(false);
+      } else if (nextState === "REACTOR_COMPLETE") {
         setExpActive(false);
-        setExitedExperience(true);
+        setExitedPortfolioStage(true);
       } else if (
         nextState === "PROJECTS_SETTLED" ||
         nextState === "SETTLED" ||
-        nextState === "TILTING_ROLL"
+        nextState === "TILTING_ROLL" ||
+        nextState === "REACTOR_ACTIVE"
       ) {
-        setExpActive(false);
-        setExitedExperience(false);
+        if (nextState !== "REACTOR_ACTIVE") setExpActive(false);
+        setExitedPortfolioStage(false);
       }
     };
 
@@ -96,11 +115,13 @@ export function Site() {
     const instance = createPendulum(pageRef.current, {
       ...SITE,
       experiencesCount: experiences.length,
+      skillsCount: skillCategories.length,
       onStateChange: handleStateChange,
       onProjectsReveal: setProjectsRevealed,
       onProjectsRetract: setProjectsRetracted,
       onExperienceUpdate: handleExperienceUpdate,
-      onExperienceExit: () => setExitedExperience(true),
+      onReactorUpdate: setReactorSnapshot,
+      onReactorExit: () => setExitedPortfolioStage(true),
     });
     engineRef.current = instance;
 
@@ -110,13 +131,19 @@ export function Site() {
     };
   }, []);
 
-  // Automatically sync track checkpoint count if experiences config updates via HMR
   useEffect(() => {
-    engineRef.current?.update({ experiencesCount: experiences.length });
+    engineRef.current?.update({
+      experiencesCount: experiences.length,
+      skillsCount: skillCategories.length,
+    });
   }, []);
 
   const handleNavigateCheckpoint = useCallback((index: number) => {
     engineRef.current?.goToExperience(index);
+  }, []);
+
+  const handleSelectCategory = useCallback((index: number) => {
+    engineRef.current?.selectSkillCategory(index);
   }, []);
 
   return (
@@ -125,7 +152,7 @@ export function Site() {
       className="page"
       style={{ "--bg": SITE.colors?.bg || "#111111" } as CSSProperties}
     >
-      {/* Single shared WebGL stage canvas driving the original 3D pendulum ball Hero -> About -> Projects -> Experience */}
+      {/* Single shared WebGL stage canvas driving original 3D sphere across entire portfolio */}
       <canvas
         className="shared-stage-canvas"
         data-pendulum-canvas
@@ -145,18 +172,22 @@ export function Site() {
           active={expActive}
           onNavigateCheckpoint={handleNavigateCheckpoint}
         />
+        <TechnicalExpertiseSection
+          snapshot={reactorSnapshot}
+          onSelectCategory={handleSelectCategory}
+        />
 
         {/* Extensible downstream architectural landing anchor for future Education / Certifications / Contact */}
         <footer
-          className={`portfolio-exit-dock${exitedExperience ? " is-engaged" : ""}`}
+          className={`portfolio-exit-dock${exitedPortfolioStage ? " is-engaged" : ""}`}
           data-next-section-slot
           aria-label="Next Portfolio Section Docking Zone"
         >
           <div className="exit-dock-inner">
-            <span className="exit-dock-kicker">Transfer Complete</span>
+            <span className="exit-dock-kicker">Reactor Shutdown Complete</span>
             <p className="exit-dock-note">
-              Continue scrolling — downstream section dock ready for Education,
-              Certifications, or Contact integration.
+              Continue scrolling — downstream docking aperture ready for
+              Education, Certifications, or Contact integration.
             </p>
           </div>
         </footer>

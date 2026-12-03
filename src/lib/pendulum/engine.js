@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createReactorRig } from "./reactor";
 
 export const DEFAULTS = {
   questions: [{ text: "Nothing to wear?", link: "#nothing" }],
@@ -27,6 +28,7 @@ export const DEFAULTS = {
   rollGravity: 66,
   // Tunable Experience mechanical track parameters (Projects -> Experience -> Exit)
   experiencesCount: 3,
+  skillsCount: 6,
   trackMaxSpeed: 10.5,
   trackAcceleration: 26,
   trackDeceleration: 34,
@@ -37,6 +39,8 @@ export const DEFAULTS = {
   onProjectsRetract: undefined,
   onExperienceUpdate: undefined,
   onExperienceExit: undefined,
+  onReactorUpdate: undefined,
+  onReactorExit: undefined,
 };
 
 const STATE = {
@@ -52,6 +56,11 @@ const STATE = {
   EXPERIENCE_TIMELINE: "EXPERIENCE_TIMELINE",
   EXPERIENCE_EXIT: "EXPERIENCE_EXIT",
   EXPERIENCE_COMPLETE: "EXPERIENCE_COMPLETE",
+  CALIBRATION_CHAMBER: "CALIBRATION_CHAMBER",
+  REACTOR_ACTIVATE: "REACTOR_ACTIVATE",
+  REACTOR_ACTIVE: "REACTOR_ACTIVE",
+  REACTOR_EXIT: "REACTOR_EXIT",
+  REACTOR_COMPLETE: "REACTOR_COMPLETE",
 };
 
 const CP_STATE = {
@@ -198,6 +207,8 @@ export function createPendulum(root, options = {}) {
   const expSectionNode = root.querySelector("[data-experience-section]");
   const expStickyNode = root.querySelector("[data-experience-sticky]");
   const expTrackNode = root.querySelector("[data-experience-track]");
+  const techSectionNode = root.querySelector("[data-tech-section]");
+  const techReactorNode = root.querySelector("[data-tech-reactor]");
   const cordNode = root.querySelector("[data-pendulum-cord]");
   const questionNode = root.querySelector("[data-pendulum-question]");
   const answerNode = root.querySelector("[data-pendulum-answer]");
@@ -764,6 +775,18 @@ export function createPendulum(root, options = {}) {
   // Angle tunnel mouth slightly toward viewer so circular portal interior is distinctly visible
   expTunnelGroup.rotation.y = -0.46;
 
+  // ── Calibration Chamber & Engineering Reactor 3D Rig ───────────────────────
+  const reactorRig = createReactorRig({
+    scene,
+    ballRadius,
+    createGearGeometry,
+    steelRailMat,
+    steelDarkMat,
+    steelTrimMat,
+    gearMat,
+  });
+  reactorRig.rebuildModules(opts.skillsCount);
+
   // ── Runtime State ──────────────────────────────────────────────────────────
   let state = STATE.SWINGING;
   let width = 1;
@@ -843,6 +866,35 @@ export function createPendulum(root, options = {}) {
   let expExitFired = false;
   let lastSnapshotKey = "";
 
+  // Calibration Chamber & Engineering Reactor state
+  let reactorWorldY = -28;
+  let reactorLayout = {
+    reactorCenterX: -2,
+    reactorCenterY: -28,
+    outerR: 2.1,
+    calibStartX: -5.4,
+    calibEndX: -3.2,
+    exitMouthX: 4.5,
+    exitDeepX: 6.8,
+  };
+  let calibElapsed = 0;
+  let calibIrisOpen = 0;
+  let reactorActElapsed = 0;
+  let platformDrop = 0;
+  let clampEngage = 0;
+  let coreSpinSpeed = 0;
+  let connectorExtend = 0;
+  let selectedSkillIdx = 0;
+  let skillActTimer = 0;
+  const completedSkills = new Set();
+  let exitRailExtend = 0;
+  let exitApertureOpen = 0;
+  let reactorBallX = 0;
+  let reactorBallZ = 0;
+  let reactorBallVel = 0;
+  let reactorExitFired = false;
+  let lastReactorKey = "";
+
   const reducedMotion =
     typeof window !== "undefined"
       ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -857,6 +909,7 @@ export function createPendulum(root, options = {}) {
   const setState = (next) => {
     if (state === next) return;
     state = next;
+    canvas.style.pointerEvents = next === STATE.SWINGING ? "auto" : "none";
     opts.onStateChange?.(next);
   };
 
@@ -964,6 +1017,56 @@ export function createPendulum(root, options = {}) {
   const getExpScrollSpan = () => {
     const h = expSectionNode?.offsetHeight || height * 2.4;
     return Math.max(height * 0.8, h - height);
+  };
+
+  const getTechDocTop = () => {
+    if (techSectionNode) return getDocY(techSectionNode);
+    return getExpDocTop() + (expSectionNode?.offsetHeight || height * 2.4);
+  };
+
+  const getTechScrollSpan = () => {
+    const h = techSectionNode?.offsetHeight || height * 2.2;
+    return Math.max(height * 0.7, h - height);
+  };
+
+  const computeReactorWorldY = (m) => {
+    if (techReactorNode) {
+      const rect = techReactorNode.getBoundingClientRect();
+      const centerPx = rect.top + rect.height * 0.5;
+      return m.camY + m.visibleH * 0.5 - centerPx * m.worldPerPx;
+    }
+    return m.camY;
+  };
+
+  const getExpToTechProgress = (m) => {
+    const expEnd = getExpDocTop() + getExpScrollSpan();
+    const techTop = getTechDocTop();
+    const startScroll = expEnd - height * 0.1;
+    return clamp(
+      (m.scrollY - startScroll) / Math.max(180, techTop - startScroll),
+      0,
+      1
+    );
+  };
+
+  const getTechScrollProgress = (m) => {
+    const techTop = getTechDocTop();
+    const span = getTechScrollSpan();
+    return clamp((m.scrollY - techTop) / span, 0, 1);
+  };
+
+  const emitReactorSnapshot = (phase, panelVisible) => {
+    const modStates = reactorRig.getModuleStates();
+    const key = `${phase}|${selectedSkillIdx}|${panelVisible ? 1 : 0}|${modStates.join(",")}`;
+    if (key === lastReactorKey) return;
+    lastReactorKey = key;
+
+    opts.onReactorUpdate?.({
+      phase,
+      activeCategoryIndex: selectedSkillIdx,
+      moduleStates: modStates,
+      panelVisible,
+    });
   };
 
   const getAboutToProjectsProgress = (m) => {
@@ -1431,6 +1534,8 @@ export function createPendulum(root, options = {}) {
     floorGroup.visible = true;
     projFloorGroup.visible = false;
     expTrackGroup.visible = false;
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = false;
 
     fallX = floorPivotX + impactLocalU;
     fallY = floorRestCenterY;
@@ -1442,6 +1547,7 @@ export function createPendulum(root, options = {}) {
     setProjectsReveal(false);
     setProjectsRetract(false);
     emitExperienceSnapshot(-1, false);
+    emitReactorSnapshot("idle", false);
     setState(STATE.SETTLED);
     renderer.render(scene, camera);
     stopLoop();
@@ -1455,6 +1561,8 @@ export function createPendulum(root, options = {}) {
     projRestCenterY = projFloorContactY + r;
 
     expTrackGroup.visible = false;
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = false;
     trackAssembly = 0;
     trackRetract = 0;
     tunnelOpen = 0;
@@ -1473,6 +1581,7 @@ export function createPendulum(root, options = {}) {
     setProjectsRetract(false);
     setProjectsReveal(true);
     emitExperienceSnapshot(-1, false);
+    emitReactorSnapshot("idle", false);
     setState(STATE.PROJECTS_SETTLED);
     renderer.render(scene, camera);
     stopLoop();
@@ -1484,6 +1593,8 @@ export function createPendulum(root, options = {}) {
     expTrackWorldY = computeExpTrackWorldY(m);
     expTrackGroup.position.set(0, expTrackWorldY, 0);
     expTrackGroup.visible = true;
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = false;
     handoffStartX = ball.position.x;
     handoffStartY = ball.position.y;
     handoffElapsed = 0;
@@ -1499,7 +1610,100 @@ export function createPendulum(root, options = {}) {
       bay.riserExt = 0;
     }
     setProjectsRetract(true);
+    emitReactorSnapshot("idle", false);
     setState(STATE.PROJECTS_TO_EXPERIENCE);
+  };
+
+  const enterCalibrationChamber = (m) => {
+    ensureLoopRunning();
+    updateFloorGeometryBounds(m);
+    reactorWorldY = computeReactorWorldY(m);
+    reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+
+    expTrackGroup.visible = false;
+    reactorRig.calibGroup.visible = true;
+    reactorRig.reactorGroup.visible = true;
+
+    calibElapsed = 0;
+    calibIrisOpen = 0;
+    reactorActElapsed = 0;
+    platformDrop = 0;
+    clampEngage = 0;
+    coreSpinSpeed = 0;
+    connectorExtend = 0;
+    exitRailExtend = 0;
+    exitApertureOpen = 0;
+    reactorExitFired = false;
+    completedSkills.clear();
+    selectedSkillIdx = clamp(selectedSkillIdx, 0, Math.max(0, reactorRig.modules.length - 1));
+    skillActTimer = 0;
+
+    reactorBallX = reactorLayout.calibStartX;
+    reactorBallZ = 0;
+    reactorBallVel = 5.4;
+    placeBallAndCapAt(reactorBallX, reactorWorldY, rollAngleZ, 0);
+    emitReactorSnapshot("calibrating", false);
+    setState(STATE.CALIBRATION_CHAMBER);
+  };
+
+  const resetToExperienceFromTech = (m) => {
+    ensureLoopRunning();
+    const r = getBallWorldRadius();
+    updateFloorGeometryBounds(m);
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = false;
+    emitReactorSnapshot("idle", false);
+
+    expTrackWorldY = computeExpTrackWorldY(m);
+    expTrackGroup.position.set(0, expTrackWorldY, 0);
+    expTrackGroup.visible = true;
+    trackAssembly = 1;
+    trackRetract = 0;
+    tunnelOpen = 0;
+    expBallZ = 0;
+    expExitFired = false;
+    applyTrackVisuals();
+
+    const count = checkpointBays.length;
+    const u = getExpScrollProgress(m);
+    const targetIdx = count > 0 ? Math.min(count - 1, Math.floor((u / 0.86) * count)) : 0;
+    expBallX =
+      count > 0
+        ? checkpointBays[targetIdx].worldX
+        : trackRightX - r * 1.2;
+    expBallVel = -2.5;
+    placeBallAndCapAt(expBallX, expTrackWorldY + r, rollAngleZ, 0);
+    setState(STATE.EXPERIENCE_TIMELINE);
+  };
+
+  const resetToReactorFromExit = (m) => {
+    ensureLoopRunning();
+    updateFloorGeometryBounds(m);
+    reactorWorldY = computeReactorWorldY(m);
+    reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = true;
+
+    exitRailExtend = 0;
+    exitApertureOpen = 0;
+    reactorExitFired = false;
+    reactorBallZ = 0;
+    reactorBallX = reactorLayout.reactorCenterX;
+    reactorBallVel = 0;
+    platformDrop = 0.16;
+    clampEngage = 1;
+    connectorExtend = 1;
+    coreSpinSpeed = 0.72;
+    skillActTimer = 0.12;
+
+    placeBallAndCapAt(
+      reactorLayout.reactorCenterX,
+      reactorWorldY - platformDrop,
+      rollAngleZ,
+      0
+    );
+    emitReactorSnapshot("operational", true);
+    setState(STATE.REACTOR_ACTIVE);
   };
 
   const resetToHero = () => {
@@ -1518,6 +1722,8 @@ export function createPendulum(root, options = {}) {
     floorGroup.rotation.set(0, 0, 0);
     projFloorGroup.visible = false;
     expTrackGroup.visible = false;
+    reactorRig.calibGroup.visible = false;
+    reactorRig.reactorGroup.visible = false;
     dustPoints.visible = false;
     debrisMesh.visible = false;
     crackDarkGeo.setDrawRange(0, 0);
@@ -1537,7 +1743,12 @@ export function createPendulum(root, options = {}) {
     tunnelOpen = 0;
     expBallZ = 0;
     expExitFired = false;
+    reactorExitFired = false;
+    completedSkills.clear();
+    selectedSkillIdx = 0;
     lastSnapshotKey = "";
+    lastReactorKey = "";
+    emitReactorSnapshot("idle", false);
     velocity = -1.6;
     angle = -0.35;
   };
@@ -1649,6 +1860,8 @@ export function createPendulum(root, options = {}) {
     projFloorContactY = computeProjectsFloorWorldY(m);
     projRestCenterY = projFloorContactY + r;
     expTrackWorldY = computeExpTrackWorldY(m);
+    reactorWorldY = computeReactorWorldY(m);
+    reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
 
     if (state !== STATE.SWINGING) {
       syncCameraToScroll(m);
@@ -1704,6 +1917,20 @@ export function createPendulum(root, options = {}) {
           emitExperienceSnapshot(idx, false);
         }
         renderer.render(scene, camera);
+      } else if (
+        state === STATE.REACTOR_ACTIVATE ||
+        state === STATE.REACTOR_ACTIVE ||
+        state === STATE.REACTOR_COMPLETE
+      ) {
+        if (state === STATE.REACTOR_ACTIVE || state === STATE.REACTOR_ACTIVATE) {
+          placeBallAndCapAt(
+            reactorLayout.reactorCenterX,
+            reactorWorldY - platformDrop,
+            rollAngleZ,
+            0
+          );
+        }
+        renderer.render(scene, camera);
       }
     }
   };
@@ -1732,14 +1959,19 @@ export function createPendulum(root, options = {}) {
       ensureLoopRunning();
     }
 
-    // 3. Return from Projects or Experience back to flat About
+    // 3. Return from Projects, Experience, or Reactor back to flat About
     if (
       (state === STATE.DROPPING_TO_PROJECTS ||
         state === STATE.PROJECTS_SETTLED ||
         state === STATE.PROJECTS_TO_EXPERIENCE ||
         state === STATE.EXPERIENCE_TIMELINE ||
         state === STATE.EXPERIENCE_EXIT ||
-        state === STATE.EXPERIENCE_COMPLETE) &&
+        state === STATE.EXPERIENCE_COMPLETE ||
+        state === STATE.CALIBRATION_CHAMBER ||
+        state === STATE.REACTOR_ACTIVATE ||
+        state === STATE.REACTOR_ACTIVE ||
+        state === STATE.REACTOR_EXIT ||
+        state === STATE.REACTOR_COMPLETE) &&
       m.scrollY <= aboutDocTop + 40
     ) {
       resetToAboutSettled(m);
@@ -1756,20 +1988,46 @@ export function createPendulum(root, options = {}) {
       return;
     }
 
-    // 5. Return upward from Experience back into Projects showcase
+    // 5. Return upward from Experience or Reactor back into Projects showcase
     if (
       (state === STATE.PROJECTS_TO_EXPERIENCE ||
         state === STATE.EXPERIENCE_TIMELINE ||
         state === STATE.EXPERIENCE_EXIT ||
-        state === STATE.EXPERIENCE_COMPLETE) &&
+        state === STATE.EXPERIENCE_COMPLETE ||
+        state === STATE.CALIBRATION_CHAMBER ||
+        state === STATE.REACTOR_ACTIVATE ||
+        state === STATE.REACTOR_ACTIVE ||
+        state === STATE.REACTOR_EXIT ||
+        state === STATE.REACTOR_COMPLETE) &&
       m.scrollY <= projDocTop + projH * 0.12
     ) {
       resetToProjectsSettled(m);
       return;
     }
 
-    // 6. Scroll progression inside Experience timeline (wake rAF when target moves OR returning from tunnel!)
+    // 6. Scroll progression inside Experience timeline OR forward into Calibration Chamber
     const expU = getExpScrollProgress(m);
+    const expToTechProg = getExpToTechProgress(m);
+    const techU = getTechScrollProgress(m);
+    const expScrollEnd = getExpDocTop() + getExpScrollSpan();
+
+    if (
+      (state === STATE.CALIBRATION_CHAMBER ||
+        state === STATE.REACTOR_ACTIVATE ||
+        state === STATE.REACTOR_ACTIVE ||
+        state === STATE.REACTOR_EXIT ||
+        state === STATE.REACTOR_COMPLETE) &&
+      m.scrollY <= expScrollEnd - height * 0.25
+    ) {
+      resetToExperienceFromTech(m);
+      return;
+    }
+
+    if (state === STATE.EXPERIENCE_COMPLETE && expToTechProg > 0.03) {
+      enterCalibrationChamber(m);
+      return;
+    }
+
     if (state === STATE.EXPERIENCE_TIMELINE) {
       expTrackWorldY = computeExpTrackWorldY(m);
       expTrackGroup.position.set(0, expTrackWorldY, 0);
@@ -1781,7 +2039,6 @@ export function createPendulum(root, options = {}) {
       (state === STATE.EXPERIENCE_EXIT || state === STATE.EXPERIENCE_COMPLETE) &&
       expU < 0.84
     ) {
-      // Smoothly bring ball back out of exit tunnel onto rail when user scrolls up
       expExitFired = false;
       expBallZ = 0;
       trackRetract = 0;
@@ -1795,6 +2052,27 @@ export function createPendulum(root, options = {}) {
       expBallVel = -4;
       setState(STATE.EXPERIENCE_TIMELINE);
       ensureLoopRunning();
+    }
+
+    // 7. Inside Technical Expertise (Engineering Reactor) scroll control & exit trigger
+    if (
+      state === STATE.CALIBRATION_CHAMBER ||
+      state === STATE.REACTOR_ACTIVATE ||
+      state === STATE.REACTOR_ACTIVE ||
+      state === STATE.REACTOR_EXIT
+    ) {
+      reactorWorldY = computeReactorWorldY(m);
+      reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+      if (state === STATE.REACTOR_ACTIVE && techU >= 0.84) {
+        setState(STATE.REACTOR_EXIT);
+      }
+      ensureLoopRunning();
+    } else if (
+      (state === STATE.REACTOR_EXIT || state === STATE.REACTOR_COMPLETE) &&
+      techU < 0.82
+    ) {
+      resetToReactorFromExit(m);
+      return;
     }
 
     if (
@@ -1827,6 +2105,11 @@ export function createPendulum(root, options = {}) {
       syncCameraToScroll(m);
       expTrackWorldY = computeExpTrackWorldY(m);
       expTrackGroup.position.set(0, expTrackWorldY, 0);
+      renderer.render(scene, camera);
+    } else if (state === STATE.REACTOR_COMPLETE) {
+      syncCameraToScroll(m);
+      reactorWorldY = computeReactorWorldY(m);
+      reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
       renderer.render(scene, camera);
     }
   };
@@ -2506,10 +2789,246 @@ export function createPendulum(root, options = {}) {
           expExitFired = true;
           opts.onExperienceExit?.();
         }
-        setState(STATE.EXPERIENCE_COMPLETE);
-        renderer.render(scene, camera);
-        stopLoop();
-        return;
+        // Automatically flow into Calibration Chamber if user already scrolled toward Technical Expertise
+        if (getExpToTechProgress(m) > 0.03) {
+          enterCalibrationChamber(m);
+        } else {
+          setState(STATE.EXPERIENCE_COMPLETE);
+          renderer.render(scene, camera);
+          stopLoop();
+          return;
+        }
+      }
+    }
+
+    // ── Calibration Chamber -> Reactor Central Core Entry ──────────────────────
+    if (state === STATE.CALIBRATION_CHAMBER) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      reactorWorldY = computeReactorWorldY(m);
+      reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+      reactorRig.calibGroup.visible = true;
+      reactorRig.reactorGroup.visible = true;
+
+      const dur = reducedMotion ? 0.06 : 0.62;
+      calibElapsed += dt;
+      const t = clamp(calibElapsed / dur, 0, 1);
+      const easedT = smoothstep(t);
+
+      // Iris opens cleanly in final 40% of passage
+      calibIrisOpen = clamp((t - 0.58) / 0.35, 0, 1);
+      reactorRig.applyCalibrationVisuals(dt, t, calibIrisOpen);
+
+      // Reactor remains idle until ball clears iris into central cradle
+      reactorRig.applyReactorVisuals({
+        dt,
+        platformDrop: 0,
+        clampEngage: 0,
+        coreSpinSpeed: 0.15,
+        connectorExtend: 0,
+        selectedIndex: -1,
+        activatingTimer: 0,
+        completedSet: completedSkills,
+        exitRailExtend: 0,
+        exitApertureOpen: 0,
+      });
+
+      const prevX = reactorBallX;
+      reactorBallX = THREE.MathUtils.lerp(
+        reactorLayout.calibStartX,
+        reactorLayout.reactorCenterX,
+        easedT
+      );
+      rollAngleZ -= (reactorBallX - prevX) / r;
+      placeBallAndCapAt(reactorBallX, reactorWorldY, rollAngleZ, 0);
+      emitReactorSnapshot("calibrating", false);
+
+      if (t >= 1) {
+        reactorBallX = reactorLayout.reactorCenterX;
+        reactorActElapsed = 0;
+        setState(STATE.REACTOR_ACTIVATE);
+      }
+    }
+
+    // ── Engineering Reactor Activation Sequence (Weight -> Clamps -> Connectors) ─
+    if (state === STATE.REACTOR_ACTIVATE) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      reactorWorldY = computeReactorWorldY(m);
+      reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+      reactorRig.calibGroup.visible = true;
+      reactorRig.reactorGroup.visible = true;
+
+      reactorActElapsed += dt;
+      const dur = reducedMotion ? 0.06 : 0.52;
+      const actT = clamp(reactorActElapsed / dur, 0, 1);
+
+      // Central cradle lowers subtly under sphere's steel weight, locking clamps close in, core spins up
+      platformDrop = smoothstep(clamp(actT / 0.45, 0, 1)) * 0.16;
+      clampEngage = smoothstep(clamp((actT - 0.18) / 0.45, 0, 1));
+      coreSpinSpeed = smoothstep(clamp((actT - 0.25) / 0.6, 0, 1)) * 0.72;
+      connectorExtend = smoothstep(clamp((actT - 0.35) / 0.65, 0, 1));
+      calibIrisOpen = Math.max(0, calibIrisOpen - dt * 3.5);
+
+      reactorRig.applyCalibrationVisuals(dt, 1, calibIrisOpen);
+      reactorRig.applyReactorVisuals({
+        dt,
+        platformDrop,
+        clampEngage,
+        coreSpinSpeed,
+        connectorExtend,
+        selectedIndex: actT > 0.75 ? selectedSkillIdx : -1,
+        activatingTimer: actT > 0.75 ? 0.15 : 0,
+        completedSet: completedSkills,
+        exitRailExtend: 0,
+        exitApertureOpen: 0,
+      });
+
+      placeBallAndCapAt(
+        reactorLayout.reactorCenterX,
+        reactorWorldY - platformDrop,
+        rollAngleZ,
+        0
+      );
+      emitReactorSnapshot("activating", false);
+
+      if (actT >= 1) {
+        platformDrop = 0.16;
+        clampEngage = 1;
+        coreSpinSpeed = 0.72;
+        connectorExtend = 1;
+        reactorRig.calibGroup.visible = false;
+        skillActTimer = 0.14;
+        emitReactorSnapshot("operational", true);
+        setState(STATE.REACTOR_ACTIVE);
+      }
+    }
+
+    // ── Engineering Reactor Operational Exploration (Interactive User Control) ─
+    if (state === STATE.REACTOR_ACTIVE) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      reactorWorldY = computeReactorWorldY(m);
+      reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+      reactorRig.calibGroup.visible = false;
+      reactorRig.reactorGroup.visible = true;
+
+      if (getTechScrollProgress(m) >= 0.84) {
+        setState(STATE.REACTOR_EXIT);
+      } else {
+        if (skillActTimer > 0) skillActTimer = Math.max(0, skillActTimer - dt);
+
+        reactorRig.applyReactorVisuals({
+          dt,
+          platformDrop,
+          clampEngage,
+          coreSpinSpeed: reducedMotion ? 0 : coreSpinSpeed,
+          connectorExtend,
+          selectedIndex: selectedSkillIdx,
+          activatingTimer: skillActTimer,
+          completedSet: completedSkills,
+          exitRailExtend: 0,
+          exitApertureOpen: 0,
+        });
+
+        // Subtle mechanical ball orientation toward currently active reactor module inside core cradle
+        const mod = reactorRig.modules[selectedSkillIdx];
+        const targetZRot = mod ? Math.cos(mod.theta) * -0.22 : 0;
+        rollAngleZ = THREE.MathUtils.lerp(rollAngleZ, targetZRot, clamp(dt * 6, 0, 1));
+        placeBallAndCapAt(
+          reactorLayout.reactorCenterX,
+          reactorWorldY - platformDrop,
+          rollAngleZ,
+          0
+        );
+        emitReactorSnapshot("operational", true);
+      }
+    }
+
+    // ── Reactor Shutdown & Right-Side Exit Aperture ─────────────────────────────
+    if (state === STATE.REACTOR_EXIT) {
+      syncCameraToScroll(m);
+      updateFloorGeometryBounds(m);
+      reactorWorldY = computeReactorWorldY(m);
+      reactorLayout = reactorRig.updateLayout({ m, width, reactorWorldY });
+      reactorRig.reactorGroup.visible = true;
+
+      emitReactorSnapshot("exiting", false);
+
+      // 1. Retract radial arms, slow core turbine, release clamps, lift platform to rail height
+      connectorExtend = Math.max(0, connectorExtend - dt * 2.8);
+      clampEngage = Math.max(0, clampEngage - dt * 3.8);
+      coreSpinSpeed = Math.max(0, coreSpinSpeed - dt * 1.4);
+      platformDrop = Math.max(0, platformDrop - dt * 0.65);
+
+      // 2. Extend discharge rail & open circular exit aperture on right side
+      exitRailExtend = clamp(exitRailExtend + dt * 3.4, 0, 1);
+      exitApertureOpen = clamp(exitApertureOpen + dt * 3.2, 0, 1);
+
+      reactorRig.applyReactorVisuals({
+        dt,
+        platformDrop,
+        clampEngage,
+        coreSpinSpeed,
+        connectorExtend,
+        selectedIndex: -1,
+        activatingTimer: 0,
+        completedSet: completedSkills,
+        exitRailExtend,
+        exitApertureOpen,
+      });
+
+      // 3. Once clamps clear and aperture opens, accelerate original ball right into tunnel bore
+      if (clampEngage < 0.3 && exitRailExtend > 0.55) {
+        reactorBallVel = clamp(
+          reactorBallVel + opts.trackAcceleration * 1.1 * dt,
+          2.4,
+          13.0
+        );
+        const prevX = reactorBallX;
+        reactorBallX = Math.min(reactorLayout.exitDeepX, reactorBallX + reactorBallVel * dt);
+        rollAngleZ -= (reactorBallX - prevX) / r;
+
+        if (reactorBallX > reactorLayout.exitMouthX - r * 0.2) {
+          const inside = reactorBallX - (reactorLayout.exitMouthX - r * 0.2);
+          reactorBallZ = -inside * Math.tan(0.44) * 1.15;
+        }
+      }
+
+      placeBallAndCapAt(
+        reactorBallX,
+        reactorWorldY - platformDrop,
+        rollAngleZ,
+        reactorBallZ
+      );
+
+      // Close aperture & finish reactor shutdown once ball enters tunnel
+      if (reactorBallX >= reactorLayout.exitDeepX - 0.08 && connectorExtend <= 0.01) {
+        exitApertureOpen = Math.max(0, exitApertureOpen - dt * 4.5);
+        reactorRig.applyReactorVisuals({
+          dt,
+          platformDrop: 0,
+          clampEngage: 0,
+          coreSpinSpeed: 0,
+          connectorExtend: 0,
+          selectedIndex: -1,
+          activatingTimer: 0,
+          completedSet: completedSkills,
+          exitRailExtend: 0,
+          exitApertureOpen,
+        });
+
+        if (exitApertureOpen <= 0.05) {
+          if (!reactorExitFired) {
+            reactorExitFired = true;
+            opts.onReactorExit?.();
+          }
+          emitReactorSnapshot("complete", false);
+          setState(STATE.REACTOR_COMPLETE);
+          renderer.render(scene, camera);
+          stopLoop();
+          return;
+        }
       }
     }
 
@@ -2541,6 +3060,23 @@ export function createPendulum(root, options = {}) {
         top: targetScrollY,
         behavior: reducedMotion ? "auto" : "smooth",
       });
+      ensureLoopRunning();
+    },
+    selectSkillCategory(index) {
+      const count = reactorRig.modules.length;
+      if (count <= 0) return;
+      const targetIdx = clamp(index | 0, 0, count - 1);
+      if (targetIdx === selectedSkillIdx) return;
+
+      if (selectedSkillIdx >= 0 && selectedSkillIdx < count) {
+        completedSkills.add(selectedSkillIdx);
+      }
+      selectedSkillIdx = targetIdx;
+      skillActTimer = reducedMotion ? 0 : 0.16;
+      emitReactorSnapshot(
+        state === STATE.REACTOR_ACTIVE ? "operational" : "activating",
+        state === STATE.REACTOR_ACTIVE
+      );
       ensureLoopRunning();
     },
     update(next = {}) {
@@ -2575,9 +3111,23 @@ export function createPendulum(root, options = {}) {
         updateFloorGeometryBounds(getWorldMetrics());
       }
       if (
+        next.skillsCount !== undefined &&
+        Math.max(1, next.skillsCount | 0) !== reactorRig.modules.length
+      ) {
+        reactorRig.rebuildModules(next.skillsCount);
+        selectedSkillIdx = clamp(selectedSkillIdx, 0, Math.max(0, reactorRig.modules.length - 1));
+        completedSkills.clear();
+        reactorLayout = reactorRig.updateLayout({
+          m: getWorldMetrics(),
+          width,
+          reactorWorldY,
+        });
+      }
+      if (
         state === STATE.SETTLED ||
         state === STATE.PROJECTS_SETTLED ||
-        state === STATE.EXPERIENCE_COMPLETE
+        state === STATE.EXPERIENCE_COMPLETE ||
+        state === STATE.REACTOR_COMPLETE
       ) {
         renderer.render(scene, camera);
       }
@@ -2598,6 +3148,7 @@ export function createPendulum(root, options = {}) {
       if (sectionsWrapper) sectionsWrapper.style.transform = "";
 
       clearDynamicCheckpoints();
+      reactorRig.dispose();
 
       ballGeometry.dispose();
       ballMaterial.dispose();
