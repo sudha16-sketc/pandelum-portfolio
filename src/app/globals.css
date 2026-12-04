@@ -1,4 +1,18 @@
 /* Core page styles */
+:root {
+  --background: #101010;
+  --foreground: #f3f0e8;
+  --grey: #59595d;
+  --accent: #a394ff;
+  --accent-hover: #b6aaff;
+  --accent-muted: #665b91;
+  --surface-dark: #181818;
+  --surface-metal: #29292d;
+  --border-subtle: rgba(243, 240, 232, 0.16);
+  --violet-glow: rgba(163, 148, 255, 0.32);
+  --violet-reflection: rgba(163, 148, 255, 0.14);
+}
+
 * {
   box-sizing: border-box;
 }
@@ -2161,6 +2175,235 @@ a {
 .contact-fallback-note {
   font: 400 11.5px/1.3 system-ui, sans-serif;
   color: #8b857c;
+}
+
+/* ─── Industrial Violet — global cinematic material system ─────────────── */
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-anton), system-ui, sans-serif;
+}
+
+.page {
+  background:
+    radial-gradient(ellipse at 78% 28%, rgba(163, 148, 255, 0.035), transparent 24%),
+    radial-gradient(ellipse at 18% 68%, rgba(243, 240, 232, 0.018), transparent 22%),
+    linear-gradient(to bottom, #101010 0, #101010 85svh, #181818 115svh, #151517 190svh, #111114 225svh, #101010 305svh, #101010 100%);
+}
+
+.pendulum {
+  background:
+    radial-gradient(ellipse at 14% 88%, rgba(163, 148, 255, 0.15), transparent 34%),
+    linear-gradient(180deg, #09090b 0%, #111114 72%, #1a191e 100%);
+}
+
+.about-section {
+  background:
+    radial-gradient(ellipse at 82% 78%, rgba(163, 148, 255, 0.09), transparent 38%),
+    linear-gradient(180deg, #151517 0%, #1b1b1e 58%, #101012 100%);
+}
+
+.projects-section {
+  background:
+    radial-gradient(ellipse at 50% 92%, rgba(163, 148, 255, 0.12), transparent 36%),
+    linear-gradient(115deg, #101012 0%, #1b1b1e 48%, #111114 100%);
+}
+
+.experience-section {
+  background:
+    radial-gradient(ellipse at 50% 84%, rgba(163, 148, 255, 0.1), transparent 42%),
+    linear-gradient(180deg, #101012 0%, #19191c 50%, #111113 100%);
+}
+
+.tech-section {
+  background:
+    radial-gradient(ellipse at 50% 47%, rgba(163, 148, 255, 0.2), transparent 42%),
+    radial-gradient(ellipse at 50% 82%, rgba(163, 148, 255, 0.08), transparent 48%),
+    linear-gradient(145deg, #09090b 0%, #17171b 52%, #0c0c0e 100%);
+}
+
+.hall-section {
+  background:
+    radial-gradient(ellipse at 22% 24%, rgba(243, 240, 232, 0.1), transparent 24%),
+    radial-gradient(ellipse at 78% 25%, rgba(243, 240, 232, 0.08), transparent 25%),
+    radial-gradient(ellipse at 50% 88%, rgba(163, 148, 255, 0.14), transparent 43%),
+    linear-gradient(180deg, #101012 0%, #1b1b1e 48%, #0c0c0e 100%);
+}
+
+.contact-section {
+  background:
+    radial-gradient(ellipse at 24% 72%, rgba(163, 148, 255, 0.12), transparent 35%),
+    radial-gradient(ellipse at 78% 36%, rgba(243, 240, 232, 0.07), transparent 32%),
+    linear-gradient(135deg, #0d0d0f 0%, #1a1a1d 52%, #101012 100%);
+}
+
+.page::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    linear-gradient(115deg, transparent 0 72%, rgba(243, 240, 232, 0.018) 72.1%, transparent 72.35%),
+    linear-gradient(245deg, transparent 0 78%, rgba(163, 148, 255, 0.018) 78.1%, transparent 78.35%);
+}
+
+.pendulum-copy {
+  text-shadow: 0 3px 24px rgba(0, 0, 0, 0.72);
+}
+
+.pendulum-question {
+  color: #59595d;
+  text-shadow: 0 1px 16px rgba(243, 240, 232, 0.04);
+}
+
+.pendulum-answer,
+.about-heading,
+.projects-section-title,
+.project-title,
+.experience-section-title,
+.experience-company,
+.tech-section-title,
+.tech-panel-title,
+.hall-section-title,
+.hall-panel-title,
+.contact-section-title,
+.contact-name {
+  color: var(--foreground);
+  text-shadow: 0 2px 20px rgba(0, 0, 0, 0.58);
+}
+
+.hero-action-btn.is-primary,
+.project-action-primary,
+.experience-dot.state-active,
+.tech-dot.state-active,
+.hall-zone-btn.is-active,
+.hall-dot.is-active,
+.hall-action-btn.is-primary,
+.contact-action-btn.is-primary,
+.contact-submit-btn {
+  background: var(--foreground);
+  border-color: var(--foreground);
+  color: #101010;
+  box-shadow: 0 0 18px rgba(163, 148, 255, 0.08);
+}
+
+.hero-action-btn,
+.projects-next-btn,
+.project-action-secondary,
+.experience-nav-btn,
+.tech-nav-btn,
+.hall-nav-btn,
+.contact-action-btn,
+.experience-dot,
+.tech-dot,
+.hall-dot,
+.experience-panel,
+.tech-panel,
+.hall-panel,
+.contact-console {
+  border-color: var(--border-subtle);
+}
+
+.hero-action-btn:hover,
+.projects-next-btn:hover,
+.project-action-secondary:hover,
+.experience-nav-btn:hover,
+.tech-nav-btn:hover,
+.hall-nav-btn:hover,
+.contact-action-btn:hover {
+  border-color: var(--accent);
+  box-shadow: 0 0 18px var(--violet-glow), inset 0 0 12px var(--violet-reflection);
+}
+
+.about-floor,
+.projects-floor,
+.experience-track-anchor,
+.hall-progress-track,
+.contact-console::after {
+  box-shadow: 0 -1px 10px var(--violet-reflection);
+}
+
+.project-media-frame {
+  background: #0d0d10;
+  border-color: rgba(243, 240, 232, 0.2);
+  box-shadow:
+    0 18px 42px rgba(0, 0, 0, 0.48),
+    0 1px 0 rgba(163, 148, 255, 0.1);
+}
+
+.experience-panel,
+.tech-panel,
+.hall-panel,
+.contact-console {
+  background: linear-gradient(145deg, rgba(24, 24, 27, 0.96), rgba(16, 16, 18, 0.94));
+  box-shadow:
+    0 24px 48px rgba(0, 0, 0, 0.42),
+    inset 1px 0 0 rgba(163, 148, 255, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.tech-panel {
+  border-left: 3px solid var(--accent-muted);
+}
+
+.experience-dot.state-active,
+.tech-dot.state-active,
+.module-tab-led {
+  box-shadow: 0 0 12px var(--violet-glow);
+}
+
+.tech-module-tab.state-active,
+.experience-dot.state-active,
+.experience-station-tag.state-active,
+.hall-zone-btn.is-active,
+.hall-dot.is-active {
+  border-color: var(--accent);
+  background: var(--foreground);
+  color: #101010;
+}
+
+.tech-module-tab.state-activating,
+.experience-station-tag.state-approaching,
+.tech-dot.state-activating,
+.experience-dot.state-approaching {
+  border-color: var(--accent-muted);
+  color: var(--accent-hover);
+}
+
+.tech-skill-item.is-verified,
+.experience-tech-chip,
+.hall-zone-badge,
+.project-tech-tag {
+  border-color: rgba(163, 148, 255, 0.22);
+  background: rgba(24, 24, 27, 0.92);
+}
+
+.hall-progress-fill {
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--violet-glow);
+}
+
+.contact-input,
+.contact-textarea {
+  background: #101012;
+  border-color: rgba(243, 240, 232, 0.22);
+  color: var(--foreground);
+}
+
+.contact-input:focus,
+.contact-textarea:focus {
+  border-color: var(--accent);
+  outline: 1px solid rgba(163, 148, 255, 0.32);
+  box-shadow: 0 0 16px var(--violet-reflection);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+  }
 }
 
 /* ─── Extensible Downstream Docking Slot ────────────────────────────────────── */

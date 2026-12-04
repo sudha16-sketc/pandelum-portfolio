@@ -103,6 +103,10 @@ export function createReactorRig({
   const reactorCoreGroup = new THREE.Group();
   reactorGroup.add(reactorCoreGroup);
 
+  const coreLight = new THREE.PointLight(0xa394ff, 52, 7.5, 1.45);
+  coreLight.position.set(0, 0, 1.15);
+  reactorCoreGroup.add(coreLight);
+
   // Heavy circular backplate ring behind core
   const coreStatorGeo = new THREE.TorusGeometry(ballRadius * 1.72, 0.12, 16, 48);
   const coreStator = new THREE.Mesh(coreStatorGeo, steelDarkMat);

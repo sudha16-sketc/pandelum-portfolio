@@ -1,17 +1,18 @@
 import * as THREE from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { createReactorRig } from "./reactor";
 import { createHallRig } from "./hall";
 
 export const DEFAULTS = {
   questions: [{ text: "Building Web3?", link: "#projects" }],
-  answer: "Sudhakar Sutar",
+  answer: "I'm ready",
   answerLink: "#about",
   colors: {
-    bg: "#111111",
-    ink: "#5a5a5a",
-    paper: "#f5f2ea",
-    tile: "#e8e2d6",
-    bg2: "#e8e2d6",
+    bg: "#101010",
+    ink: "#59595D",
+    paper: "#F3F0E8",
+    tile: "#29292D",
+    bg2: "#181818",
   },
   wipe: false,
   speed: 1,
@@ -240,24 +241,45 @@ export function createPendulum(root, options = {}) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.15;
+  renderer.toneMappingExposure = 1.05;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   const scene = new THREE.Scene();
+  const pmremGenerator = new THREE.PMREMGenerator(renderer);
+  const roomEnvironment = new RoomEnvironment();
+  const environmentTarget = pmremGenerator.fromScene(roomEnvironment, 0.04);
+  scene.environment = environmentTarget.texture;
+  roomEnvironment.dispose();
+  pmremGenerator.dispose();
   const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 100);
   camera.position.set(0, -0.15, 13.8);
   const vFovRad = THREE.MathUtils.degToRad(camera.fov);
 
   // Studio light rig — Y-tracked to camera so metallic ball & brushed steel stay consistent
-  const hemiLight = new THREE.HemisphereLight(0xffffff, 0x332211, 2.4);
+  const hemiLight = new THREE.HemisphereLight(0xf3f0e8, 0x18181b, 1.55);
   scene.add(hemiLight);
 
-  const keyLight = new THREE.DirectionalLight(0xffffff, 3.4);
-  keyLight.position.set(-3, 6, 7);
+  const keyLight = new THREE.DirectionalLight(0xf3f0e8, 3.1);
+  keyLight.position.set(-4.5, 7, 8);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(1024, 1024);
+  keyLight.shadow.camera.near = 0.1;
+  keyLight.shadow.camera.far = 24;
+  keyLight.shadow.camera.left = -8;
+  keyLight.shadow.camera.right = 8;
+  keyLight.shadow.camera.top = 8;
+  keyLight.shadow.camera.bottom = -8;
+  keyLight.shadow.bias = -0.0003;
   scene.add(keyLight);
 
-  const rimLight = new THREE.PointLight(0xffffff, 80, 22);
-  rimLight.position.set(4, 1, 4);
+  const rimLight = new THREE.PointLight(0xf3f0e8, 54, 20);
+  rimLight.position.set(4.5, 1.5, 5);
   scene.add(rimLight);
+
+  const violetLight = new THREE.PointLight(0xa394ff, 42, 16, 1.7);
+  violetLight.position.set(3.8, -2.8, 2.5);
+  scene.add(violetLight);
 
   // Scene-level groups for seamless reparenting (ZERO duplication of ball mesh)
   const pendulumGroup = new THREE.Group();
@@ -284,13 +306,15 @@ export function createPendulum(root, options = {}) {
   const ballRadius = 0.88;
   const ballGeometry = new THREE.SphereGeometry(ballRadius, 64, 64);
   const ballMaterial = new THREE.MeshPhysicalMaterial({
-    color: hex(opts.colors.tile, "#e8e2d6"),
-    metalness: 0.65,
-    roughness: 0.12,
+    color: 0x77777d,
+    metalness: 0.93,
+    roughness: 0.14,
     clearcoat: 1.0,
-    clearcoatRoughness: 0.04,
+    clearcoatRoughness: 0.035,
+    envMapIntensity: 1.25,
   });
   const ball = new THREE.Mesh(ballGeometry, ballMaterial);
+  ball.castShadow = true;
   ball.scale.setScalar(opts.tileScale || 1);
   pendulumGroup.add(ball);
 
@@ -3853,6 +3877,7 @@ export function createPendulum(root, options = {}) {
       clearDynamicCheckpoints();
       reactorRig.dispose();
       hallRig.dispose();
+      environmentTarget.dispose();
       scene.remove(contactGroup);
       contactPedestal.geometry.dispose();
       contactCollar.geometry.dispose();
