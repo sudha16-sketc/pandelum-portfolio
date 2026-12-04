@@ -229,7 +229,7 @@ a {
   display: flex;
   flex-direction: column;
   justify-content: flex-start;
-  padding: clamp(56px, 11vh, 80px) clamp(24px, 6vw, 80px) clamp(220px, 34svh, 340px);
+  padding: 36px  100px;
   opacity: 0;
   transform: translateY(14px);
   transition: opacity 0.85s ease 0.12s, transform 0.85s ease 0.12s;
@@ -293,7 +293,7 @@ a {
 .projects-section {
   position: relative;
   min-height: 90svh;
-  padding: clamp(56px, 8vh, 96px) clamp(24px, 6vw, 80px) clamp(150px, 21svh, 210px);
+  padding: 36px 14px 150px;
   background: transparent;
   overflow: hidden;
   pointer-events: auto;
