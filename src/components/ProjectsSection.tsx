@@ -163,6 +163,7 @@ export function ProjectsSection({
             onClick={handleNextProject}
             disabled={projects.length <= 1}
             aria-label="Next Project"
+            suppressHydrationWarning
           >
             NEXT PROJECT →
           </button>

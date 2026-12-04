@@ -159,6 +159,7 @@ export function HallOfRecognitionSection({
                   type="button"
                   role="tab"
                   aria-selected={activeZone === "certifications"}
+                  suppressHydrationWarning
                   className={`hall-zone-btn${
                     activeZone === "certifications" ? " is-active" : ""
                   }`}
@@ -170,6 +171,7 @@ export function HallOfRecognitionSection({
                   type="button"
                   role="tab"
                   aria-selected={activeZone === "achievements"}
+                  suppressHydrationWarning
                   className={`hall-zone-btn${
                     activeZone === "achievements" ? " is-active" : ""
                   }`}
@@ -193,6 +195,7 @@ export function HallOfRecognitionSection({
                         className={`hall-dot${
                           idx === activeIdx ? " is-active" : ""
                         }`}
+                        suppressHydrationWarning
                         onClick={() => triggerSelectExhibit(idx)}
                         aria-label={`Select exhibit ${idx + 1}: ${item.title}`}
                         aria-current={idx === activeIdx ? "true" : undefined}
@@ -206,6 +209,7 @@ export function HallOfRecognitionSection({
                       type="button"
                       className="hall-nav-btn"
                       onClick={() => triggerSelectExhibit(activeIdx - 1)}
+                      suppressHydrationWarning
                       disabled={activeIdx <= 0}
                       aria-label="Previous Exhibit"
                     >
@@ -215,6 +219,7 @@ export function HallOfRecognitionSection({
                       type="button"
                       className="hall-nav-btn"
                       onClick={() => triggerSelectExhibit(activeIdx + 1)}
+                      suppressHydrationWarning
                       disabled={activeIdx >= count - 1}
                       aria-label="Next Exhibit"
                     >
@@ -302,6 +307,7 @@ export function HallOfRecognitionSection({
                           <button
                             type="button"
                             className="hall-action-btn is-primary"
+                            suppressHydrationWarning
                             onClick={() => {
                               const url =
                                 activeCert.documentUrl ||
@@ -385,6 +391,7 @@ export function HallOfRecognitionSection({
                           <button
                             type="button"
                             className="hall-action-btn is-primary"
+                            suppressHydrationWarning
                             onClick={() =>
                               setInspectedDoc({
                                 title: activeAchievement.title,
@@ -479,6 +486,7 @@ export function HallOfRecognitionSection({
                   className="hall-nav-btn"
                   onClick={() => setInspectedDoc(null)}
                   aria-label="Close document viewer"
+                  suppressHydrationWarning
                 >
                   Close ✕
                 </button>

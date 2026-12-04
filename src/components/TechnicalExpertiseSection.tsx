@@ -137,6 +137,7 @@ export function TechnicalExpertiseSection({
                         key={cat.id}
                         type="button"
                         className={`tech-dot state-${st}`}
+                        suppressHydrationWarning
                         onClick={() => triggerSelect(idx)}
                         aria-label={`Select ${cat.title}`}
                         aria-current={idx === activeIdx ? "true" : undefined}
@@ -153,6 +154,7 @@ export function TechnicalExpertiseSection({
                     type="button"
                     className="tech-nav-btn"
                     onClick={() => triggerSelect(activeIdx - 1)}
+                    suppressHydrationWarning
                     disabled={activeIdx <= 0}
                     aria-label="Previous Category"
                   >
@@ -162,6 +164,7 @@ export function TechnicalExpertiseSection({
                     type="button"
                     className="tech-nav-btn"
                     onClick={() => triggerSelect(activeIdx + 1)}
+                    suppressHydrationWarning
                     disabled={activeIdx >= count - 1}
                     aria-label="Next Category"
                   >
@@ -187,6 +190,7 @@ export function TechnicalExpertiseSection({
                     key={cat.id}
                     type="button"
                     role="tab"
+                    suppressHydrationWarning
                     aria-selected={selected}
                     className={`tech-module-tab state-${st}`}
                     onClick={() => triggerSelect(idx)}

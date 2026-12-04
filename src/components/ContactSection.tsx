@@ -153,6 +153,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                 onSubmit={handleSubmit}
                 noValidate
                 aria-label="Send a message"
+                suppressHydrationWarning
               >
                 <div className="contact-form-row">
                   <label className="contact-label">
@@ -160,6 +161,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                     <input
                       type="text"
                       name="name"
+                      suppressHydrationWarning
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       placeholder="Your name"
@@ -172,6 +174,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                     <input
                       type="email"
                       name="email"
+                      suppressHydrationWarning
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       placeholder="you@example.com"
@@ -186,6 +189,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                   <input
                     type="text"
                     name="subject"
+                    suppressHydrationWarning
                     value={subject}
                     onChange={(e) => setSubject(e.target.value)}
                     placeholder="Role, project, or collaboration"
@@ -198,6 +202,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                   <span>Message</span>
                   <textarea
                     name="message"
+                    suppressHydrationWarning
                     rows={4}
                     value={message}
                     onChange={(e) => setMessage(e.target.value)}
@@ -219,7 +224,11 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                 )}
 
                 <div className="contact-submit-row">
-                  <button type="submit" className="contact-submit-btn">
+                  <button
+                    type="submit"
+                    className="contact-submit-btn"
+                    suppressHydrationWarning
+                  >
                     Send Message →
                   </button>
                   <span className="contact-fallback-note">

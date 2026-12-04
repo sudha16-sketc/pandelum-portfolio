@@ -128,6 +128,7 @@ export function ExperienceSection({
                         key={exp.id}
                         type="button"
                         className={`experience-dot state-${st}`}
+                        suppressHydrationWarning
                         onClick={() => triggerStep(idx)}
                         aria-label={`Jump to ${exp.company}`}
                         aria-current={st === "active" ? "step" : undefined}
@@ -146,6 +147,7 @@ export function ExperienceSection({
                     type="button"
                     className="experience-nav-btn"
                     onClick={() => triggerStep(activeOrLastIdx - 1)}
+                    suppressHydrationWarning
                     disabled={activeOrLastIdx <= 0}
                     aria-label="Previous Experience"
                   >
@@ -155,6 +157,7 @@ export function ExperienceSection({
                     type="button"
                     className="experience-nav-btn"
                     onClick={() => triggerStep(activeOrLastIdx + 1)}
+                    suppressHydrationWarning
                     disabled={activeOrLastIdx >= count - 1}
                     aria-label="Next Experience"
                   >
@@ -275,6 +278,7 @@ export function ExperienceSection({
                   key={exp.id}
                   type="button"
                   className={`experience-station-tag state-${st}`}
+                  suppressHydrationWarning
                   onClick={() => triggerStep(idx)}
                   aria-label={`Checkpoint ${idx + 1}: ${exp.company}`}
                 >
