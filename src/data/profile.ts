@@ -15,7 +15,6 @@ export interface ProfileData {
   phoneDisplay: string;
   phoneHref: string;
   email: string;
-  portfolioUrl: string;
   githubUrl: string;
   linkedinUrl: string;
   resumeUrl: string;
@@ -30,7 +29,6 @@ export const PROFILE: ProfileData = {
   phoneDisplay: "+91 75582 20834",
   phoneHref: "tel:+917558220834",
   email: "sudhakarsutar101@gmail.com",
-  portfolioUrl: "https://sudhakar-portfolio-theta.vercel.app/",
   githubUrl: "https://github.com/sudha16-sketc",
   linkedinUrl: "https://www.linkedin.com/in/sudhakar-sutar-801354321",
   resumeUrl: RESUME_URL,

@@ -130,7 +130,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                     LinkedIn ↗
                   </a>
                   <a
-                    href={RESUME_URL}
+                    href="/resume.pdf"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="contact-action-btn"
@@ -138,7 +138,7 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                     View Resume ↗
                   </a>
                   <a
-                    href={RESUME_URL}
+                    href="/resume.pdf"
                     download="Sudhakar_Sutar_Resume.pdf"
                     className="contact-action-btn"
                   >

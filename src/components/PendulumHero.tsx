@@ -69,7 +69,7 @@ export function PendulumHero(props: Props) {
             Contact
           </a>
           <a
-            href={RESUME_URL}
+            href="/resume.pdf"
             target="_blank"
             rel="noopener noreferrer"
             className="hero-action-btn"
