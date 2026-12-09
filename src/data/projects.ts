@@ -47,6 +47,41 @@ export const projects: Project[] = [
     githubUrl: "https://github.com/sudha16-sketc/plantCare-onemore-new-project-",
     technologies: ["React", "Python", "Gemini AI"],
   },
+  {
+    id: "purdes-radiology",
+    title: "Tele-Radiology Platform",
+    category: "Healthcare Technology · Radiology Platform",
+    description:
+      "Contributed to the development of a Tele-Radiology Platform during a three-month hybrid On-the-Job Training (OJT) program at PurDes Radiology Pvt. Ltd., working with the Radiology Department.",
+    videoUrl: "/compressed-videos/purdesh-radiology-project.mp4",
+    liveUrl: "https://teleradiology-pacs.vercel.app/",
+    githubUrl: "https://github.com/sudha16-sketc/Teleradiology_PACS",
+    technologies: ["Next.js", "nest.js", "PostgreSQL", "Docker", "Git", "GitHub", "redis"],
+  },
+{
+  id: "learnquest",
+  title: "LearnQuest",
+  category: "Web3 · Gamified Learning Platform",
+  description:
+    "A 3D gamified learning platform powered by MST Blockchain that transforms education into an interactive adventure. Features immersive learning environments, AI-generated quizzes using Google Gemini, interactive challenges, boss levels, and blockchain-based rewards. Integrates BridgeKey wallet authentication and smart contracts to manage learning rewards, achievements, and the in-platform reward ecosystem.",
+  videoUrl: "/compressed-videos/learnQuest-ui.mp4",
+  liveUrl: "https://learn-quest-mauve.vercel.app/",
+  githubUrl: "https://github.com/sudha16-sketc/learnQuest",
+  technologies: [
+    "React",
+    "JavaScript",
+    "Three.js",
+    "GSAP",
+    "Node.js",
+    "Express.js",
+    "PostgreSQL",
+    "Solidity",
+    "MST Blockchain",
+    "Google Gemini AI",
+    "BridgeKey",
+    "Smart Contracts",
+  ],
+},
 ];
 
 /** Backwards-compatible alias for projects array. */

@@ -204,11 +204,11 @@ export function ProjectsSection({
                   key={currentProject.id}
                   className="project-video"
                   src={currentProject.videoUrl}
-                  controls
                   playsInline
                   muted
                   preload="metadata"
                   onError={() => setVideoError(true)}
+                  autoPlay
                 />
               ) : (
                 <div

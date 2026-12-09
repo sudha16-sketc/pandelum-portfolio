@@ -70,9 +70,10 @@ export const certifications: Certification[] = [
     id: "samsung-innovation-campus-aiml",
     title: "Certification in AI/ML",
     issuer: "Samsung Innovation Campus",
+    imageUrl: "/compressed-img/samsung-certificate.webp",
+    issueDate: "January 31, 2025",
     description:
       "Completed the AI/ML certification program through Samsung Innovation Campus.",
-    documentPendingNotice:
-      "Original certificate document not yet uploaded to the repository — place the verified PDF or image in public/certificates/ and set documentUrl in src/data/certifications.ts.",
+    
   },
 ];

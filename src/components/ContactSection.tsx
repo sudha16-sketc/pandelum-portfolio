@@ -14,9 +14,12 @@ export function ContactSection({ engaged }: ContactSectionProps) {
   const [message, setMessage] = useState("");
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [isSending, setIsSending] = useState(false);
 
-  const handleSubmit = (e: FormEvent<HTMLFormElement>) => {
+
+  const handleSubmit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+
     setErrorMsg(null);
     setStatusMsg(null);
 
@@ -25,31 +28,60 @@ export function ContactSection({ engaged }: ContactSectionProps) {
     const trimmedSubject = subject.trim();
     const trimmedMessage = message.trim();
 
-    if (!trimmedName || !trimmedEmail || !trimmedSubject || !trimmedMessage) {
-      setErrorMsg("Please fill out Name, Email, Subject, and Message.");
+    if (
+      !trimmedName ||
+      !trimmedEmail ||
+      !trimmedSubject ||
+      !trimmedMessage
+    ) {
+      setErrorMsg("Please fill out all fields.");
       return;
     }
 
     const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
     if (!emailPattern.test(trimmedEmail)) {
       setErrorMsg("Please enter a valid email address.");
       return;
     }
 
-    const bodyText = [
-      `From: ${trimmedName} (${trimmedEmail})`,
-      "",
-      trimmedMessage,
-    ].join("\n");
+    setIsSending(true);
 
-    const mailtoHref = `mailto:${PROFILE.email}?subject=${encodeURIComponent(
-      trimmedSubject
-    )}&body=${encodeURIComponent(bodyText)}`;
+    try {
+      const response = await fetch("/api/contact", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          name: trimmedName,
+          email: trimmedEmail,
+          subject: trimmedSubject,
+          message: trimmedMessage,
+        }),
+      });
 
-    window.location.href = mailtoHref;
-    setStatusMsg(
-      `Opening your email client addressed to ${PROFILE.email} (mailto: fallback — no server-side email backend is configured).`
-    );
+      const result = await response.json();
+
+      if (!response.ok) {
+        throw new Error(result.error || "Failed to send message.");
+      }
+
+      setStatusMsg("Message sent successfully. I'll get back to you soon.");
+
+      setName("");
+      setEmail("");
+      setSubject("");
+      setMessage("");
+    } catch (error) {
+      setErrorMsg(
+        error instanceof Error
+          ? error.message
+          : "Unable to send message. Please try again."
+      );
+    } finally {
+      setIsSending(false);
+    }
   };
 
   return (
@@ -227,12 +259,12 @@ export function ContactSection({ engaged }: ContactSectionProps) {
                   <button
                     type="submit"
                     className="contact-submit-btn"
-                    suppressHydrationWarning
+                    disabled={isSending}
                   >
-                    Send Message →
+                    {isSending ? "Sending..." : "Send Message →"}
                   </button>
                   <span className="contact-fallback-note">
-                    Opens your default email client via <code>mailto:</code>
+                    Direct message delivery · Secure email gateway
                   </span>
                 </div>
               </form>

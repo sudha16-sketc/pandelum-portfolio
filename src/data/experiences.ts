@@ -65,4 +65,23 @@ export const experiences: Experience[] = [
     achievements: [],
     technologies: ["Ethereum", "Solidity", "Smart Contract Security"],
   },
+  {
+    id: "purdes-radiology-2026",
+    company: "PurDes Radiology Pvt. Ltd.",
+    role: "On-the-Job Trainee",
+    employmentType: "Internship",
+    startDate: "August 2026",
+    endDate: "November 2026",
+    description:
+      "Completed a three-month hybrid On-the-Job Training (OJT) program at PurDes Radiology, working as part of the Tele-Radiology Platform project.",
+    responsibilities: [
+      "Worked on the Tele-Radiology Platform project.",
+      "Participated in project activities within the Radiology Department.",
+    ],
+    achievements: [
+      "Successfully completed three months of On-the-Job Training.",
+      "Received a Certificate of Completion from PurDes Radiology Pvt. Ltd.",
+    ],
+    technologies: ["Next.js", "nest.js", "PostgreSQL", "Docker", "Git", "GitHub", "redis"],
+  },
 ];
